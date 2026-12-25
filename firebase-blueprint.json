@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, points, coins, streak, and preferences stored privately per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Player display name (1..40 chars)." },
+        "avatarInitial": { "type": "string", "description": "Single uppercase initial for avatar badge." },
+        "totalPoints": { "type": "integer", "description": "Cumulative score across all games." },
+        "coins": { "type": "integer", "description": "Reward coins used for hints and themes." },
+        "streakDays": { "type": "integer", "description": "Consecutive daily play streak count." },
+        "gamesPlayed": { "type": "integer", "description": "Total completed game sessions." },
+        "wins": { "type": "integer", "description": "Total games won." },
+        "lastDailyClaimDate": { "type": "string", "description": "ISO date YYYY-MM-DD of last claimed daily reward." },
+        "preferredDifficulty": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT"] },
+        "unlockedBadges": { "type": "array", "description": "Up to 30 unlocked achievement badge IDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "avatarInitial", "totalPoints", "coins", "streakDays", "gamesPlayed", "wins", "preferredDifficulty", "unlockedBadges", "createdAt", "updatedAt"]
+    },
+    "GameProgress": {
+      "title": "GameProgress",
+      "description": "Per-game progress and best score inside a user subcollection.",
+      "type": "object",
+      "properties": {
+        "gameNumber": { "type": "integer", "description": "Game index 1..90." },
+        "bestScore": { "type": "integer", "description": "Highest score achieved." },
+        "timesPlayed": { "type": "integer", "description": "Number of sessions played." },
+        "wins": { "type": "integer", "description": "Number of sessions won." },
+        "bestDifficulty": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT"] },
+        "completed": { "type": "boolean", "description": "Whether player completed this game at least once." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["gameNumber", "bestScore", "timesPlayed", "wins", "bestDifficulty", "completed", "createdAt", "updatedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Historical completed game session record for a user.",
+      "type": "object",
+      "properties": {
+        "gameNumber": { "type": "integer", "description": "Game index 1..90." },
+        "gameTitle": { "type": "string", "description": "Display title of the game." },
+        "difficulty": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "EXPERT"] },
+        "score": { "type": "integer", "description": "Score earned in session." },
+        "won": { "type": "boolean", "description": "True if session was won." },
+        "durationSeconds": { "type": "integer", "description": "Session duration in seconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when session finished." }
+      },
+      "required": ["gameNumber", "gameTitle", "difficulty", "score", "won", "durationSeconds", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Opt-in public leaderboard summary with no PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Public player handle (1..40 chars)." },
+        "avatarInitial": { "type": "string", "description": "Single uppercase initial." },
+        "totalPoints": { "type": "integer", "description": "Cumulative score." },
+        "wins": { "type": "integer", "description": "Total wins." },
+        "streakDays": { "type": "integer", "description": "Current daily streak." },
+        "gamesCompleted": { "type": "integer", "description": "Unique games completed 0..90." },
+        "visible": { "type": "boolean", "description": "Opt-in visibility flag for leaderboard queries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "avatarInitial", "totalPoints", "wins", "streakDays", "gamesCompleted", "visible", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile owned strictly by userId."
+    },
+    "/users/{userId}/progress/{gameId}": {
+      "schema": { "$ref": "#/entities/GameProgress" },
+      "description": "Private per-game stats under the user document."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Private match history log under the user document."
+    },
+    "/leaderboards/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Non-PII global leaderboard entries readable when visible is true and writable only by owner."
+    }
+  }
+}

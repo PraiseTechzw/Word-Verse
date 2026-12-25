@@ -1,0 +1,6 @@
+{
+  "name": "WordVerse",
+  "description": "A 90-game word games collection with classic puzzles, speed challenges, vocabulary builders, daily rewards, leaderboards, and AI word challenges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

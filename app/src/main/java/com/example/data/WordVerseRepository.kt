@@ -1,0 +1,379 @@
+package com.example.data
+
+import android.content.Context
+import com.example.data.local.LocalGameProgress
+import com.example.data.local.LocalMatchHistory
+import com.example.data.local.LocalPlayerStats
+import com.example.data.local.LocalStageProgress
+import com.example.data.local.WordVerseDatabase
+import com.example.firebase.CloudGameRepository
+import com.example.firebase.CloudLeaderboardEntry
+import com.example.games.DailyQuestDef
+import com.example.games.Difficulty
+import com.example.games.GameCatalog
+import com.example.games.GameDefinition
+import com.example.games.GamificationCatalog
+import com.example.games.WheelSlice
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class PlayerProfileState(
+    val displayName: String = "Word Explorer",
+    val totalPoints: Int = 0,
+    val coins: Int = 120,
+    val streakDays: Int = 1,
+    val gamesPlayed: Int = 0,
+    val wins: Int = 0,
+    val lastDailyClaimDate: String = "",
+    val preferredDifficulty: Difficulty = Difficulty.BEGINNER,
+    val darkMode: Boolean = false,
+    val soundEnabled: Boolean = true,
+    val unlockedBadges: Set<String> = setOf("welcome"),
+    val xp: Int = 0,
+    val lastSpinDate: String = "",
+    val unlockedStickers: Set<String> = setOf("sticker_owl"),
+    val dailyQuestsClaimed: Set<String> = emptySet()
+)
+
+data class GameFinishSummary(
+    val earnedScore: Int,
+    val earnedCoins: Int,
+    val earnedXp: Int,
+    val previousLevel: Int,
+    val newLevel: Int,
+    val newlyUnlockedStickers: List<String>,
+    val newlyUnlockedBadges: List<String>
+) {
+    val leveledUp: Boolean get() = newLevel > previousLevel
+}
+
+class WordVerseRepository(
+    context: Context,
+    private val cloudRepo: CloudGameRepository? = null
+) {
+    private val dao = WordVerseDatabase.getInstance(context).dao()
+
+    val playerStatsFlow: Flow<PlayerProfileState> = dao.observePlayerStats().map { stats ->
+        if (stats == null) PlayerProfileState()
+        else PlayerProfileState(
+            displayName = stats.displayName,
+            totalPoints = stats.totalPoints,
+            coins = stats.coins,
+            streakDays = stats.streakDays,
+            gamesPlayed = stats.gamesPlayed,
+            wins = stats.wins,
+            lastDailyClaimDate = stats.lastDailyClaimDate,
+            preferredDifficulty = Difficulty.entries.firstOrNull { it.name == stats.preferredDifficulty }
+                ?: Difficulty.BEGINNER,
+            darkMode = stats.darkMode,
+            soundEnabled = stats.soundEnabled,
+            unlockedBadges = stats.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.toSet(),
+            xp = stats.xp,
+            lastSpinDate = stats.lastSpinDate,
+            unlockedStickers = stats.unlockedStickersCsv.split(",").filter { it.isNotBlank() }.toSet().ifEmpty { setOf("sticker_owl") },
+            dailyQuestsClaimed = stats.dailyQuestClaimedCsv.split(",").filter { it.isNotBlank() }.toSet()
+        )
+    }
+
+    val progressFlow: Flow<Map<Int, LocalGameProgress>> = dao.observeAllProgress().map { list ->
+        list.associateBy { it.gameNumber }
+    }
+
+    val stageProgressFlow: Flow<Map<Pair<Int, Int>, LocalStageProgress>> = dao.observeAllStageProgress().map { list ->
+        list.associateBy { it.gameNumber to it.stageNumber }
+    }
+
+    val recentMatchesFlow: Flow<List<LocalMatchHistory>> = dao.observeRecentMatches()
+
+    fun observeLeaderboardIfSignedIn(): Flow<List<CloudLeaderboardEntry>>? {
+        val repo = cloudRepo ?: return null
+        if (Firebase.auth.currentUser == null) return null
+        return repo.observeLeaderboard()
+    }
+
+    fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    suspend fun ensureInitialized(defaultName: String? = null) {
+        val current = dao.getPlayerStats()
+        if (current == null) {
+            dao.upsertPlayerStats(
+                LocalPlayerStats(
+                    displayName = defaultName?.takeIf { it.isNotBlank() }?.take(40) ?: "Word Explorer",
+                    coins = 150,
+                    streakDays = 1,
+                    unlockedBadgesCsv = "welcome"
+                )
+            )
+        } else if (!defaultName.isNullOrBlank() && current.displayName == "Word Explorer") {
+            dao.upsertPlayerStats(current.copy(displayName = defaultName.take(40)))
+        }
+    }
+
+    suspend fun setDifficulty(difficulty: Difficulty) {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        dao.upsertPlayerStats(current.copy(preferredDifficulty = difficulty.name))
+        syncProfileToCloud()
+    }
+
+    suspend fun setDarkMode(enabled: Boolean) {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        dao.upsertPlayerStats(current.copy(darkMode = enabled))
+    }
+
+    suspend fun setSoundEnabled(enabled: Boolean) {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        dao.upsertPlayerStats(current.copy(soundEnabled = enabled))
+    }
+
+    suspend fun updateDisplayName(name: String) {
+        val cleaned = name.trim().ifBlank { "Word Explorer" }.take(40)
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        dao.upsertPlayerStats(current.copy(displayName = cleaned))
+        syncProfileToCloud()
+    }
+
+    suspend fun spendCoins(amount: Int): Boolean {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        if (current.coins < amount) return false
+        dao.upsertPlayerStats(current.copy(coins = current.coins - amount))
+        return true
+    }
+
+    suspend fun claimDailyReward(): Pair<Boolean, Int> {
+        val today = todayIso()
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        if (current.lastDailyClaimDate == today) return false to 0
+
+        val newStreak = if (current.lastDailyClaimDate.isNotEmpty()) current.streakDays + 1 else 1
+        val bonusCoins = 50 + (newStreak.coerceAtMost(7) * 15)
+        val bonusPoints = 100
+        val badges = current.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+        val stickers = current.unlockedStickersCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+        stickers.add("sticker_owl")
+        stickers.add("sticker_chest")
+        if (newStreak >= 3) badges.add("streak_3")
+        if (newStreak >= 7) badges.add("streak_7")
+        val updated = current.copy(
+            coins = current.coins + bonusCoins,
+            totalPoints = current.totalPoints + bonusPoints,
+            xp = current.xp + 60,
+            streakDays = newStreak,
+            lastDailyClaimDate = today,
+            unlockedBadgesCsv = badges.joinToString(","),
+            unlockedStickersCsv = stickers.joinToString(",")
+        )
+        dao.upsertPlayerStats(updated)
+        syncProfileToCloud()
+        return true to bonusCoins
+    }
+
+    suspend fun claimLuckySpin(slice: WheelSlice, isFree: Boolean): String? {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        if (!isFree && current.coins < 50) return null
+        val coinCost = if (isFree) 0 else 50
+        val stickers = current.unlockedStickersCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+        stickers.add("sticker_owl")
+
+        var newlyUnlockedTitle: String? = null
+        if (slice.unlockSticker) {
+            val locked = GamificationCatalog.stickers.firstOrNull { it.id !in stickers }
+            if (locked != null) {
+                stickers.add(locked.id)
+                newlyUnlockedTitle = locked.title
+            }
+        }
+        val bonusForDupSticker = if (slice.unlockSticker && newlyUnlockedTitle == null) 75 else 0
+        dao.upsertPlayerStats(
+            current.copy(
+                coins = (current.coins - coinCost + slice.coins + bonusForDupSticker).coerceAtLeast(0),
+                xp = current.xp + slice.xp,
+                lastSpinDate = if (isFree) todayIso() else current.lastSpinDate,
+                unlockedStickersCsv = stickers.joinToString(",")
+            )
+        )
+        return newlyUnlockedTitle
+    }
+
+    suspend fun claimDailyQuest(quest: DailyQuestDef): Boolean {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        val claimed = current.dailyQuestClaimedCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+        if (quest.id in claimed) return false
+        claimed.add(quest.id)
+        dao.upsertPlayerStats(
+            current.copy(
+                coins = current.coins + quest.rewardCoins,
+                xp = current.xp + quest.rewardXp,
+                dailyQuestClaimedCsv = claimed.joinToString(",")
+            )
+        )
+        return true
+    }
+
+    suspend fun getCurrentLevel(): Int {
+        val current = dao.getPlayerStats() ?: return 1
+        return GamificationCatalog.levelForXp(current.xp)
+    }
+
+    suspend fun recordGameResult(
+        game: GameDefinition,
+        difficulty: Difficulty,
+        rawScore: Int,
+        won: Boolean,
+        durationSeconds: Int,
+        stageNumber: Int = 1,
+        starsEarned: Int = if (won) 2 else 0
+    ): GameFinishSummary {
+        val safeStage = stageNumber.coerceIn(1, GameCatalog.STAGES_PER_GAME)
+        val safeStars = if (won) starsEarned.coerceIn(1, 3) else 0
+        val earnedScore = (rawScore.coerceAtLeast(0)) * difficulty.pointsMultiplier
+        val earnedCoins = if (won) 20 + (difficulty.pointsMultiplier * 10) + (safeStars * 5) else 5
+
+        val prev = dao.getProgress(game.number)
+        val updatedProgress = LocalGameProgress(
+            gameNumber = game.number,
+            bestScore = maxOf(prev?.bestScore ?: 0, earnedScore),
+            timesPlayed = (prev?.timesPlayed ?: 0) + 1,
+            wins = (prev?.wins ?: 0) + if (won) 1 else 0,
+            bestDifficulty = difficulty.name,
+            completed = (prev?.completed == true) || won,
+            lastPlayedMs = System.currentTimeMillis()
+        )
+        dao.upsertProgress(updatedProgress)
+
+        val prevStage = dao.getStageProgress(game.number, safeStage)
+        dao.upsertStageProgress(
+            LocalStageProgress(
+                gameNumber = game.number,
+                stageNumber = safeStage,
+                bestScore = maxOf(prevStage?.bestScore ?: 0, earnedScore),
+                stars = maxOf(prevStage?.stars ?: 0, safeStars),
+                plays = (prevStage?.plays ?: 0) + 1,
+                cleared = (prevStage?.cleared == true) || won,
+                lastPlayedMs = System.currentTimeMillis()
+            )
+        )
+
+        dao.insertMatch(
+            LocalMatchHistory(
+                gameNumber = game.number,
+                gameTitle = "${game.title} • S$safeStage",
+                difficulty = difficulty.name,
+                score = earnedScore,
+                won = won,
+                durationSeconds = durationSeconds.coerceAtLeast(1)
+            )
+        )
+
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        val newPoints = current.totalPoints + earnedScore
+        val newWins = current.wins + if (won) 1 else 0
+        val newPlays = current.gamesPlayed + 1
+        val earnedXp = (if (won) 55 + (safeStars * 25) else 20) * difficulty.pointsMultiplier
+        val prevLevel = GamificationCatalog.levelForXp(current.xp)
+        val newXp = current.xp + earnedXp
+        val newLevel = GamificationCatalog.levelForXp(newXp)
+        val allProgress = dao.getAllProgressList()
+        val distinctPlayed = allProgress.size
+        val distinctCompleted = allProgress.count { it.completed }
+        val clearedCategories = allProgress.filter { it.completed }
+            .map { GameCatalog.byNumber(it.gameNumber).category }
+            .toSet()
+        val totalStagesCleared = dao.getTotalClearedStages()
+        val totalStars = dao.getTotalStarsEarned()
+
+        val prevBadges = current.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.toSet()
+        val prevStickers = current.unlockedStickersCsv.split(",").filter { it.isNotBlank() }.toSet()
+        val badges = prevBadges.toMutableSet()
+        val stickers = prevStickers.toMutableSet()
+        stickers.add("sticker_owl")
+        if (newWins >= 1) stickers.add("sticker_flame")
+        if (newLevel >= 2 || totalStagesCleared >= 3) stickers.add("sticker_rocket")
+        if (newLevel >= 3 || totalStagesCleared >= 10) stickers.add("sticker_crown")
+        if (game.number == 61) stickers.add("sticker_ai_spark")
+        if (totalStars >= 10) stickers.add("sticker_emerald_star")
+        if (newPlays >= 5) stickers.add("sticker_arena_shield")
+
+        if (newWins >= 1) badges.add("first_win")
+        if (newWins >= 5) badges.add("five_wins")
+        if (newWins >= 20) badges.add("twenty_wins")
+        if (newPlays >= 50) badges.add("played_50")
+        if (distinctPlayed >= 10) badges.add("explorer_10")
+        if (distinctCompleted >= 30) badges.add("explorer_30")
+        if (clearedCategories.size >= 8) badges.add("all_categories")
+        if (totalStagesCleared >= 10) badges.add("stages_10")
+        if (totalStagesCleared >= 50) badges.add("stages_50")
+        if (totalStagesCleared >= 100) badges.add("stages_100")
+        if (totalStagesCleared >= 300) badges.add("stages_300")
+        if (totalStars >= 25) badges.add("stars_25")
+        if (totalStars >= 100) badges.add("stars_100")
+        if (totalStars >= 300) badges.add("stars_300")
+        if (newPoints >= 1000) badges.add("points_1000")
+        if (newPoints >= 5000) badges.add("points_5000")
+        if (game.number == 61) badges.add("ai_challenger")
+
+        dao.upsertPlayerStats(
+            current.copy(
+                totalPoints = newPoints,
+                coins = current.coins + earnedCoins,
+                xp = newXp,
+                gamesPlayed = newPlays,
+                wins = newWins,
+                unlockedBadgesCsv = badges.take(30).joinToString(","),
+                unlockedStickersCsv = stickers.joinToString(",")
+            )
+        )
+
+        val repo = cloudRepo
+        if (repo != null && Firebase.auth.currentUser != null) {
+            repo.recordGameResult(
+                gameNumber = game.number,
+                gameTitle = game.title,
+                difficulty = difficulty.name,
+                score = earnedScore,
+                won = won,
+                durationSeconds = durationSeconds
+            )
+            syncProfileToCloud()
+        }
+        val newStickerTitles = (stickers - prevStickers).mapNotNull { id ->
+            GamificationCatalog.stickers.firstOrNull { it.id == id }?.title
+        }
+        val newBadgeTitles = (badges - prevBadges).mapNotNull { id ->
+            GameCatalog.badges.firstOrNull { it.id == id }?.title
+        }
+        return GameFinishSummary(
+            earnedScore = earnedScore,
+            earnedCoins = earnedCoins,
+            earnedXp = earnedXp,
+            previousLevel = prevLevel,
+            newLevel = newLevel,
+            newlyUnlockedStickers = newStickerTitles,
+            newlyUnlockedBadges = newBadgeTitles
+        )
+    }
+
+    suspend fun syncProfileToCloud() {
+        val repo = cloudRepo ?: return
+        if (Firebase.auth.currentUser == null) return
+        val current = dao.getPlayerStats() ?: return
+        val completedCount = dao.getAllProgressList().count { it.completed }.coerceAtMost(90)
+        val badges = current.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.take(30)
+        repo.upsertProfileAndLeaderboard(
+            displayName = current.displayName,
+            totalPoints = current.totalPoints.toLong(),
+            coins = current.coins.toLong(),
+            streakDays = current.streakDays.toLong(),
+            gamesPlayed = current.gamesPlayed.toLong(),
+            wins = current.wins.toLong(),
+            gamesCompleted = completedCount.toLong(),
+            lastDailyClaimDate = current.lastDailyClaimDate,
+            preferredDifficulty = current.preferredDifficulty,
+            unlockedBadges = badges
+        )
+    }
+}
