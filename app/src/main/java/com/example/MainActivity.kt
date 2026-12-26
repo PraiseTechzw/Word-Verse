@@ -148,6 +148,7 @@ private fun WordVerseMainShell(
     val player by viewModel.playerState.collectAsStateWithLifecycle()
     val extraSettings by viewModel.extraSettings.collectAsStateWithLifecycle()
     val inventory by viewModel.inventoryState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val progressMap by viewModel.progressMap.collectAsStateWithLifecycle()
     val stageProgressMap by viewModel.stageProgressMap.collectAsStateWithLifecycle()
     val recentMatches by viewModel.recentMatches.collectAsStateWithLifecycle()
@@ -190,6 +191,7 @@ private fun WordVerseMainShell(
                     difficulty = player.preferredDifficulty,
                     initialStage = startStage,
                     inventory = inventory,
+                    confirmExitGame = extraSettings.confirmExitGame,
                     aiRepo = viewModel.aiRepository,
                     isSignedIn = !currentUserId.isNullOrBlank(),
                     onChangeDifficulty = { viewModel.setDifficulty(it) },
@@ -409,6 +411,7 @@ private fun WordVerseMainShell(
                         player = player,
                         extraSettings = extraSettings,
                         inventory = inventory,
+                        updateState = updateState,
                         recentMatchCount = recentMatches.size,
                         isSignedIn = !currentUserId.isNullOrBlank(),
                         userEmail = userEmail,
@@ -419,8 +422,16 @@ private fun WordVerseMainShell(
                         onToggleAnimations = { viewModel.setAnimationsEnabled(it) },
                         onToggleReminders = { viewModel.setDailyRemindersEnabled(it) },
                         onToggleHelpfulHints = { viewModel.setHelpfulHintsEnabled(it) },
+                        onToggleConfirmExit = { viewModel.setConfirmExitGame(it) },
+                        onToggleAutoUpdates = { viewModel.setAutoCheckUpdates(it) },
+                        onSelectUpdateChannel = { viewModel.setUpdateChannel(it) },
+                        onSaveUpdateRepoSlug = { viewModel.saveUpdateRepoSlug(it) },
+                        onCheckForUpdates = { viewModel.checkForUpdatesNow(silent = false) },
+                        onSubmitRating = { viewModel.saveUserRating(it) },
                         onSelectDifficulty = { viewModel.setDifficulty(it) },
                         onOpenCoinShop = { showCoinShop = true },
+                        onExportProgress = { viewModel.exportProgressSummary() },
+                        onResetAllProgress = { viewModel.resetAllProgress() },
                         onSyncNow = { viewModel.syncCloudNow() },
                         onClearMatchHistory = { viewModel.clearMatchHistory() },
                         onAuthChanged = onAuthChanged,

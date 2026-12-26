@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import com.example.util.SoundFeedback
+import com.example.util.UpdateChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,7 +11,13 @@ data class ExtraSettingsState(
     val hapticsEnabled: Boolean = true,
     val animationsEnabled: Boolean = true,
     val dailyRemindersEnabled: Boolean = true,
-    val helpfulHintsEnabled: Boolean = true
+    val helpfulHintsEnabled: Boolean = true,
+    val confirmExitGame: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val updateChannel: UpdateChannel = UpdateChannel.STABLE,
+    val updateRepoSlug: String = "",
+    val lastUpdateCheckMs: Long = 0L,
+    val userRatingStars: Int = 0
 )
 
 data class PlayerInventoryState(
@@ -37,7 +44,15 @@ class AppPreferences(context: Context) {
         hapticsEnabled = prefs.getBoolean(KEY_HAPTICS, true),
         animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS, true),
         dailyRemindersEnabled = prefs.getBoolean(KEY_REMINDERS, true),
-        helpfulHintsEnabled = prefs.getBoolean(KEY_HINTS, true)
+        helpfulHintsEnabled = prefs.getBoolean(KEY_HINTS, true),
+        confirmExitGame = prefs.getBoolean(KEY_CONFIRM_EXIT, true),
+        autoCheckUpdates = prefs.getBoolean(KEY_AUTO_UPDATES, true),
+        updateChannel = UpdateChannel.entries.firstOrNull {
+            it.name == prefs.getString(KEY_UPDATE_CHANNEL, UpdateChannel.STABLE.name)
+        } ?: UpdateChannel.STABLE,
+        updateRepoSlug = prefs.getString(KEY_UPDATE_REPO_SLUG, "") ?: "",
+        lastUpdateCheckMs = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L),
+        userRatingStars = prefs.getInt(KEY_USER_RATING, 0).coerceIn(0, 5)
     )
 
     private fun readInventory() = PlayerInventoryState(
@@ -68,10 +83,57 @@ class AppPreferences(context: Context) {
         _state.value = readState()
     }
 
+    fun setConfirmExitGame(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONFIRM_EXIT, enabled).apply()
+        _state.value = readState()
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_UPDATES, enabled).apply()
+        _state.value = readState()
+    }
+
+    fun setUpdateChannel(channel: UpdateChannel) {
+        prefs.edit().putString(KEY_UPDATE_CHANNEL, channel.name).apply()
+        _state.value = readState()
+    }
+
+    fun setUpdateRepoSlug(slug: String) {
+        prefs.edit().putString(KEY_UPDATE_REPO_SLUG, slug.trim()).apply()
+        _state.value = readState()
+    }
+
+    fun setLastUpdateCheckMs(timeMs: Long) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, timeMs).apply()
+        _state.value = readState()
+    }
+
+    fun setUserRatingStars(stars: Int) {
+        prefs.edit().putInt(KEY_USER_RATING, stars.coerceIn(0, 5)).apply()
+        _state.value = readState()
+    }
+
     fun getLastQuestResetDate(): String = prefs.getString(KEY_LAST_QUEST_RESET_DATE, "") ?: ""
 
     fun setLastQuestResetDate(dateIso: String) {
         prefs.edit().putString(KEY_LAST_QUEST_RESET_DATE, dateIso).apply()
+    }
+
+    fun getMaxRecordedClaimDate(): String = prefs.getString(KEY_MAX_CLAIM_DATE, "") ?: ""
+
+    fun setMaxRecordedClaimDate(dateIso: String) {
+        prefs.edit().putString(KEY_MAX_CLAIM_DATE, dateIso).apply()
+    }
+
+    fun resetInventoryToStarter() {
+        prefs.edit()
+            .putInt(KEY_HINT_TOKENS, 3)
+            .putInt(KEY_TIME_BOOSTS, 2)
+            .putInt(KEY_DOUBLE_REWARDS, 0)
+            .putInt(KEY_STREAK_FREEZES, 1)
+            .putString(KEY_LAST_QUEST_RESET_DATE, "")
+            .apply()
+        _inventory.value = readInventory()
     }
 
     fun addHintTokens(amount: Int) {
@@ -136,7 +198,14 @@ class AppPreferences(context: Context) {
         const val KEY_ANIMATIONS = "animations_enabled"
         const val KEY_REMINDERS = "daily_reminders_enabled"
         const val KEY_HINTS = "helpful_hints_enabled"
+        const val KEY_CONFIRM_EXIT = "confirm_exit_game"
+        const val KEY_AUTO_UPDATES = "auto_check_updates"
+        const val KEY_UPDATE_CHANNEL = "update_channel"
+        const val KEY_UPDATE_REPO_SLUG = "update_repo_slug"
+        const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"
+        const val KEY_USER_RATING = "user_rating_stars"
         const val KEY_LAST_QUEST_RESET_DATE = "last_quest_reset_date"
+        const val KEY_MAX_CLAIM_DATE = "max_recorded_claim_date"
         const val KEY_HINT_TOKENS = "inv_hint_tokens"
         const val KEY_TIME_BOOSTS = "inv_time_boosts"
         const val KEY_DOUBLE_REWARDS = "inv_double_rewards"

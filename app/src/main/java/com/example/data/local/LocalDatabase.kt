@@ -115,6 +115,15 @@ interface WordVerseDao {
 
     @Query("DELETE FROM local_match_history")
     suspend fun clearMatchHistory()
+
+    @Query("DELETE FROM local_game_progress")
+    suspend fun clearAllGameProgress()
+
+    @Query("DELETE FROM local_stage_progress")
+    suspend fun clearAllStageProgress()
+
+    @Query("DELETE FROM local_player_stats")
+    suspend fun clearPlayerStats()
 }
 
 @Database(

@@ -9,11 +9,17 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import com.example.data.GameFinishSummary
 import com.example.data.PlayerInventoryState
 import com.example.data.SpendFeedback
@@ -60,6 +66,7 @@ fun ActiveGameHostScreen(
     difficulty: Difficulty,
     initialStage: Int = 1,
     inventory: PlayerInventoryState = PlayerInventoryState(),
+    confirmExitGame: Boolean = true,
     aiRepo: WordAiRepository,
     isSignedIn: Boolean,
     onChangeDifficulty: (Difficulty) -> Unit = {},
@@ -69,7 +76,7 @@ fun ActiveGameHostScreen(
     onBack: () -> Unit,
     onOpenNextGame: (GameDefinition) -> Unit
 ) {
-    BackHandler { onBack() }
+    var showExitConfirm by remember { mutableStateOf(false) }
 
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -87,6 +94,15 @@ fun ActiveGameHostScreen(
     var liveScore by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf(0) }
     var elapsedSeconds by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf(0) }
     var result by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf<FinishedResult?>(null) }
+
+    val requestBack: () -> Unit = {
+        if (confirmExitGame && result == null && liveScore > 0) {
+            showExitConfirm = true
+        } else {
+            onBack()
+        }
+    }
+    BackHandler { requestBack() }
 
     var transitionBanner by remember { mutableStateOf<StageTransitionBanner?>(null) }
     var transitionTick by remember { mutableIntStateOf(0) }
@@ -172,6 +188,10 @@ fun ActiveGameHostScreen(
                 currentStage,
                 stars
             )
+            summary.fairPlayNote?.let { note ->
+                aiHintIsError = false
+                aiHintText = note
+            }
             result = FinishedResult(
                 won = won,
                 title = if (won) "Stage Clear!" else "Good Try!",
@@ -276,7 +296,9 @@ fun ActiveGameHostScreen(
                     hintTokenCount = inventory.hintTokens,
                     timeBoostCount = inventory.timeBoosts,
                     aiHintLoading = aiHintLoading,
-                    onBack = onBack,
+                    onBack = {
+                        if (result == null) requestBack() else onBack()
+                    },
                     onRequestAiHint = if (showHintButton) ({ requestHint() }) else null,
                     onUseTimeBoost = if (timeLeft != null && result == null) ({ useTimeBoost() }) else null
                 )
@@ -482,6 +504,26 @@ fun ActiveGameHostScreen(
                 subtitle = transitionBanner?.subtitle.orEmpty(),
                 accentColor = transitionBanner?.accent ?: game.category.accent
             )
+
+            if (showExitConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showExitConfirm = false },
+                    title = { Text("Leave Stage?", fontWeight = FontWeight.ExtraBold) },
+                    text = { Text("Your current progress in this round hasn't been saved yet. Are you sure you want to exit?") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showExitConfirm = false
+                                onBack()
+                            },
+                            shape = RoundedCornerShape(50)
+                        ) { Text("Leave") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExitConfirm = false }) { Text("Keep Playing") }
+                    }
+                )
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ import com.example.games.ShopBundle
 import com.example.games.ShopItemKind
 import com.example.games.StickerItem
 import com.example.games.WheelSlice
+import com.example.util.FairPlayGuard
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.Flow
@@ -53,7 +54,8 @@ data class GameFinishSummary(
     val newLevel: Int,
     val newlyUnlockedStickers: List<String>,
     val newlyUnlockedBadges: List<String>,
-    val doubleRewardsApplied: Boolean = false
+    val doubleRewardsApplied: Boolean = false,
+    val fairPlayNote: String? = null
 ) {
     val leveledUp: Boolean get() = newLevel > previousLevel
 }
@@ -252,6 +254,14 @@ class WordVerseRepository(
         if (current.lastDailyClaimDate == today) {
             return DailyClaimResult(claimed = false, coinsEarned = 0, newStreakDays = current.streakDays)
         }
+        val maxRecorded = appPreferences?.getMaxRecordedClaimDate().orEmpty()
+        if (FairPlayGuard.isClockRolledBack(maxRecorded, today)) {
+            return DailyClaimResult(
+                claimed = false,
+                coinsEarned = 0,
+                newStreakDays = current.streakDays
+            )
+        }
 
         val gapDays = daysBetweenIso(current.lastDailyClaimDate, today)
         var freezeUsed = false
@@ -287,6 +297,7 @@ class WordVerseRepository(
             unlockedStickersCsv = stickers.joinToString(",")
         )
         dao.upsertPlayerStats(updated)
+        appPreferences?.setMaxRecordedClaimDate(today)
         syncProfileToCloud()
         return DailyClaimResult(
             claimed = true,
@@ -359,7 +370,30 @@ class WordVerseRepository(
     ): GameFinishSummary {
         val safeStage = stageNumber.coerceIn(1, GameCatalog.STAGES_PER_GAME)
         val safeStars = if (won) starsEarned.coerceIn(1, 3) else 0
-        val earnedScore = (rawScore.coerceAtLeast(0)) * difficulty.pointsMultiplier
+        val fpCheck = FairPlayGuard.validateResult(
+            gameNumber = game.number,
+            stageNumber = safeStage,
+            mechanic = game.mechanic,
+            difficulty = difficulty,
+            rawScore = rawScore,
+            durationSeconds = durationSeconds
+        )
+        if (fpCheck.blockedDuplicate) {
+            val curLvl = getCurrentLevel()
+            return GameFinishSummary(
+                earnedScore = 0,
+                earnedCoins = 0,
+                earnedXp = 0,
+                previousLevel = curLvl,
+                newLevel = curLvl,
+                newlyUnlockedStickers = emptyList(),
+                newlyUnlockedBadges = emptyList(),
+                doubleRewardsApplied = false,
+                fairPlayNote = fpCheck.friendlyNote
+            )
+        }
+        val earnedScore = fpCheck.sanitizedRawScore * difficulty.pointsMultiplier
+        val safeDuration = fpCheck.sanitizedDurationSeconds
         val doubleApplied = appPreferences?.consumeDoubleRewardRound() == true
         val rewardMult = if (doubleApplied) 2 else 1
         val earnedCoins = (if (won) 20 + (difficulty.pointsMultiplier * 10) + (safeStars * 5) else 5) * rewardMult
@@ -396,7 +430,7 @@ class WordVerseRepository(
                 difficulty = difficulty.name,
                 score = earnedScore,
                 won = won,
-                durationSeconds = durationSeconds.coerceAtLeast(1)
+                durationSeconds = safeDuration
             )
         )
 
@@ -488,7 +522,8 @@ class WordVerseRepository(
             newLevel = newLevel,
             newlyUnlockedStickers = newStickerTitles,
             newlyUnlockedBadges = newBadgeTitles,
-            doubleRewardsApplied = doubleApplied
+            doubleRewardsApplied = doubleApplied,
+            fairPlayNote = fpCheck.friendlyNote
         )
     }
 
@@ -521,5 +556,38 @@ class WordVerseRepository(
 
     suspend fun clearMatchHistory() {
         dao.clearMatchHistory()
+    }
+
+    suspend fun exportProgressSummary(): String {
+        val stats = dao.getPlayerStats() ?: LocalPlayerStats()
+        val cleared = dao.getTotalClearedStages()
+        val stars = dao.getTotalStarsEarned()
+        val badges = stats.unlockedBadgesCsv.split(",").count { it.isNotBlank() }
+        val stickers = stats.unlockedStickersCsv.split(",").count { it.isNotBlank() }
+        val inv = appPreferences?.inventory?.value ?: PlayerInventoryState()
+        return buildString {
+            appendLine("WordVerse Progress Summary")
+            appendLine("Player: ${stats.displayName}")
+            appendLine("Level: ${GamificationCatalog.levelForXp(stats.xp)} (${GamificationCatalog.rankTitleForLevel(GamificationCatalog.levelForXp(stats.xp))})")
+            appendLine("Points: ${stats.totalPoints}")
+            appendLine("Coins: ${stats.coins}")
+            appendLine("Streak: ${stats.streakDays} days")
+            appendLine("Games Played / Wins: ${stats.gamesPlayed} / ${stats.wins}")
+            appendLine("Stages Cleared: $cleared / ${GameCatalog.TOTAL_STAGES}")
+            appendLine("Stars Earned: $stars / ${GameCatalog.MAX_TOTAL_STARS}")
+            appendLine("Badges: $badges / ${GameCatalog.badges.size}")
+            appendLine("3D Stickers: $stickers / ${GamificationCatalog.stickers.size}")
+            appendLine("Backpack: ${inv.hintTokens} Hints, ${inv.timeBoosts} Time Boosts, ${inv.doubleRewardRounds} 2× Runs, ${inv.streakFreezes} Streak Freeze")
+        }
+    }
+
+    suspend fun resetAllLocalProgress(defaultName: String? = null) {
+        dao.clearMatchHistory()
+        dao.clearAllStageProgress()
+        dao.clearAllGameProgress()
+        dao.clearPlayerStats()
+        appPreferences?.resetInventoryToStarter()
+        appPreferences?.setMaxRecordedClaimDate("")
+        ensureInitialized(defaultName)
     }
 }

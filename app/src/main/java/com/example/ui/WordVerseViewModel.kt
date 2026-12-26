@@ -21,7 +21,10 @@ import com.example.games.GameDefinition
 import com.example.games.ShopBundle
 import com.example.games.StickerItem
 import com.example.games.WheelSlice
+import com.example.util.AppUpdateHelper
 import com.example.util.SoundFeedback
+import com.example.util.UpdateChannel
+import com.example.util.UpdateCheckResult
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
@@ -88,6 +91,9 @@ class WordVerseViewModel(
     private val _pendingLevelUp = MutableStateFlow<Int?>(null)
     val pendingLevelUp: StateFlow<Int?> = _pendingLevelUp.asStateFlow()
 
+    private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+    val updateState: StateFlow<UpdateCheckResult> = _updateState.asStateFlow()
+
     fun dismissLevelUp() {
         _pendingLevelUp.value = null
     }
@@ -97,6 +103,15 @@ class WordVerseViewModel(
             repository.ensureInitialized(signedInDisplayName)
             if (!signedInUserId.isNullOrBlank()) {
                 repository.syncProfileToCloud()
+            }
+            // Silent once-per-day auto-update check if enabled & release feed configured
+            val settings = extraSettings.value
+            val dayMs = 24L * 60L * 60L * 1000L
+            if (settings.autoCheckUpdates &&
+                settings.updateRepoSlug.isNotBlank() &&
+                (System.currentTimeMillis() - settings.lastUpdateCheckMs) > dayMs
+            ) {
+                checkForUpdatesNow(silent = true)
             }
         }
         viewModelScope.launch {
@@ -188,6 +203,53 @@ class WordVerseViewModel(
         appPreferences?.setHelpfulHintsEnabled(enabled)
     }
 
+    fun setConfirmExitGame(enabled: Boolean) {
+        appPreferences?.setConfirmExitGame(enabled)
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        appPreferences?.setAutoCheckUpdates(enabled)
+    }
+
+    fun setUpdateChannel(channel: UpdateChannel) {
+        appPreferences?.setUpdateChannel(channel)
+    }
+
+    fun saveUpdateRepoSlug(rawSlug: String) {
+        val normalized = AppUpdateHelper.normalizeRepoSlug(rawSlug)
+        appPreferences?.setUpdateRepoSlug(normalized)
+        _toastMessage.value = if (normalized.isNotBlank()) {
+            "Release feed saved: $normalized"
+        } else if (rawSlug.isBlank()) {
+            "Release feed cleared."
+        } else {
+            "Please enter a valid GitHub repo (e.g. PraiseTechZW/WordVerse)."
+        }
+    }
+
+    fun checkForUpdatesNow(silent: Boolean = false) {
+        if (!silent) _updateState.value = UpdateCheckResult.Checking
+        viewModelScope.launch {
+            val settings = extraSettings.value
+            val result = AppUpdateHelper.checkForUpdates(
+                repoSlug = settings.updateRepoSlug,
+                channel = settings.updateChannel
+            )
+            _updateState.value = result
+            appPreferences?.setLastUpdateCheckMs(System.currentTimeMillis())
+            if (!silent && result is UpdateCheckResult.UpdateAvailable) {
+                _toastMessage.value = "Update ${result.latestVersion} is available!"
+            }
+        }
+    }
+
+    fun saveUserRating(stars: Int) {
+        appPreferences?.setUserRatingStars(stars)
+        if (stars >= 4) {
+            _toastMessage.value = "Thank you for rating WordVerse $stars stars!"
+        }
+    }
+
     fun syncCloudNow() {
         viewModelScope.launch {
             val res = repository.syncProfileToCloud()
@@ -202,6 +264,15 @@ class WordVerseViewModel(
         viewModelScope.launch {
             repository.clearMatchHistory()
             _toastMessage.value = "Recent game history cleared."
+        }
+    }
+
+    suspend fun exportProgressSummary(): String = repository.exportProgressSummary()
+
+    fun resetAllProgress() {
+        viewModelScope.launch {
+            repository.resetAllLocalProgress(signedInDisplayName)
+            _toastMessage.value = "All local progress has been reset to a fresh start."
         }
     }
 
