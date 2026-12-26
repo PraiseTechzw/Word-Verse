@@ -17,7 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -462,7 +464,7 @@ fun SettingsScreenDialog(
 
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsToggleRow(
-                                icon = Icons.Rounded.VolumeUp,
+                                icon = Icons.AutoMirrored.Rounded.VolumeUp,
                                 iconTint = EmeraldTertiary,
                                 title = "Sound Effects",
                                 subtitle = "Button chimes, match dings & victory tones",
@@ -498,7 +500,7 @@ fun SettingsScreenDialog(
                             )
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsToggleRow(
-                                icon = Icons.Rounded.ExitToApp,
+                                icon = Icons.AutoMirrored.Rounded.ExitToApp,
                                 iconTint = CobaltPrimary,
                                 title = "Confirm Before Exiting Game",
                                 subtitle = "Ask before leaving an active stage",
