@@ -3,6 +3,19 @@
 All notable changes to **WordVerse** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0] — 2026-12-26
+### Added
+- **Coin Shop & Backpack**: spend earned coins on Smart Hints, +20s Time Boosts, 2× XP/Coins Boosters, Streak Freezes, and 3D Stickers.
+- **Redesigned Gameplay Across All 14 Modes**: crisp 3D beveled tiles, flip animations, Bezier connectors, enhanced Word Search/Hunt banks with progressive difficulty, and live streak counters.
+- **Complete 8-Section Settings Suite**: smart in-app Update Hub (Stable/Beta channels & changelog timeline), Feedback & Rating dialogs, Privacy Policy, Terms & Licenses, Fair Play Anti-Cheat Shield, daily reminder scheduling, progress export, and local reset controls.
+- **Developer Credit Card**: added Praise Masunga (PraiseTechZW) contact card with WhatsApp and Gmail (`praisetechzw@gmail.com`) actions.
+
+### Fixed
+- Upgraded GitHub Actions CI and Release workflows to **JDK 21** (required for Robolectric SDK 36) and fixed `setup-android` SDK package installation (`platform-tools`).
+- Resolved `default_web_client_id` dynamically in `AuthHelpers.kt` so CI builds succeed cleanly even when `google-services.json` is absent.
+- Replaced deprecated `VolumeUp` and `ExitToApp` icons in `SettingsScreen.kt` with `AutoMirrored` variants.
+- Automated GitHub Releases on pushes to `main`/`master` with tags, release notes, and public APK/AAB downloads.
+
 ## [1.3.0] — 2026-12-25
 ### Added
 - **Winner & Level-Up Celebration Suite** (`CelebrationAnimations.kt`):
