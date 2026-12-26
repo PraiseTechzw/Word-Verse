@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.AppPreferences
 import com.example.data.WordVerseRepository
 import com.example.firebase.CloudGameRepository
 import com.example.firebase.WordAiRepository
@@ -35,9 +36,13 @@ import com.example.firebase.configureAppCheck
 import com.example.games.GameCategory
 import com.example.games.GameDefinition
 import com.example.ui.WordVerseViewModel
+import com.example.ui.components.AchievementsTrophyHallDialog
+import com.example.ui.components.CoinShopDialog
 import com.example.ui.components.ConfettiBurstOverlay
 import com.example.ui.components.DailyLuckyWheelDialog
 import com.example.ui.components.LevelUpCelebrationDialog
+import com.example.ui.components.LocalAnimationsEnabled
+import com.example.ui.components.LocalHelpfulHintsEnabled
 import com.example.ui.components.StickerAlbumDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.WordVerseTheme
@@ -106,15 +111,17 @@ private fun WordVerseAppRoot() {
                 factory = viewModelFactory {
                     initializer {
                         val app = checkNotNull(this[APPLICATION_KEY])
+                        val prefs = AppPreferences(app)
                         val cloudRepo = if (!uid.isNullOrBlank()) {
                             val dbId = app.getString(R.string.firestore_database_id)
                             CloudGameRepository(FirebaseFirestore.getInstance(dbId), Firebase.auth)
                         } else null
                         WordVerseViewModel(
-                            repository = WordVerseRepository(app, cloudRepo),
+                            repository = WordVerseRepository(app, cloudRepo, prefs),
                             aiRepository = WordAiRepository(),
                             signedInUserId = uid,
-                            signedInDisplayName = currentUser?.displayName
+                            signedInDisplayName = currentUser?.displayName,
+                            appPreferences = prefs
                         )
                     }
                 }
@@ -139,6 +146,8 @@ private fun WordVerseMainShell(
     onAuthChanged: () -> Unit
 ) {
     val player by viewModel.playerState.collectAsStateWithLifecycle()
+    val extraSettings by viewModel.extraSettings.collectAsStateWithLifecycle()
+    val inventory by viewModel.inventoryState.collectAsStateWithLifecycle()
     val progressMap by viewModel.progressMap.collectAsStateWithLifecycle()
     val stageProgressMap by viewModel.stageProgressMap.collectAsStateWithLifecycle()
     val recentMatches by viewModel.recentMatches.collectAsStateWithLifecycle()
@@ -155,6 +164,9 @@ private fun WordVerseMainShell(
     var activeGameSession by remember { mutableStateOf<Pair<GameDefinition, Int>?>(null) }
     var showSpinWheel by remember { mutableStateOf(false) }
     var showStickerAlbum by remember { mutableStateOf(false) }
+    var showTrophyHall by remember { mutableStateOf(false) }
+    var showCoinShop by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var homeConfettiKey by remember { mutableStateOf<Int?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -165,182 +177,263 @@ private fun WordVerseMainShell(
         }
     }
 
-    WordVerseTheme(darkTheme = player.darkMode) {
-        val currentSession = activeGameSession
-        if (currentSession != null) {
-            val (currentGame, startStage) = currentSession
-            ActiveGameHostScreen(
-                game = currentGame,
-                difficulty = player.preferredDifficulty,
-                initialStage = startStage,
-                aiRepo = viewModel.aiRepository,
-                isSignedIn = !currentUserId.isNullOrBlank(),
-                onChangeDifficulty = { viewModel.setDifficulty(it) },
-                onRecordResult = { g, d, s, w, dur, stage, stars ->
-                    viewModel.recordGameFinished(g, d, s, w, dur, stage, stars)
-                },
-                onBack = { activeGameSession = null },
-                onOpenNextGame = { nextGame -> activeGameSession = nextGame to 1 }
-            )
-        } else {
-            Box(modifier = Modifier.fillMaxSize()) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val useRail = maxWidth >= 600.dp
-                    Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        contentWindowInsets = WindowInsets.safeDrawing,
-                        bottomBar = {
-                            if (!useRail) {
-                                NavigationBar(
-                                    windowInsets = WindowInsets.navigationBars
-                                ) {
-                                    AppTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { activeTab = tab },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label
-                                                )
-                                            },
-                                            label = { Text(tab.label) },
-                                            modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    ) { innerPadding ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                        ) {
-                            if (useRail) {
-                                NavigationRail {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    AppTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        NavigationRailItem(
-                                            selected = selected,
-                                            onClick = { activeTab = tab },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label
-                                                )
-                                            },
-                                            label = { Text(tab.label) }
-                                        )
-                                    }
-                                }
-                            }
-                            AnimatedContent(
-                                targetState = activeTab,
-                                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                                label = "tabTransition",
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            ) { tab ->
-                                when (tab) {
-                                    AppTab.HOME -> HomeScreen(
-                                        player = player,
-                                        progressMap = progressMap,
-                                        stageProgressMap = stageProgressMap,
-                                        dailyClaimed = viewModel.isDailyClaimedToday(player),
-                                        freeSpinAvailable = viewModel.isFreeSpinAvailable(player),
-                                        isSignedIn = !currentUserId.isNullOrBlank(),
-                                        onClaimDaily = {
-                                            viewModel.claimDailyReward()
-                                            homeConfettiKey = (homeConfettiKey ?: 0) + 1
-                                        },
-                                        onClaimQuest = { quest ->
-                                            viewModel.claimDailyQuest(quest)
-                                            homeConfettiKey = (homeConfettiKey ?: 0) + 1
-                                        },
-                                        onOpenSpinWheel = { showSpinWheel = true },
-                                        onOpenStickerAlbum = { showStickerAlbum = true },
-                                        onSelectDifficulty = { viewModel.setDifficulty(it) },
-                                        onLaunchGame = { stagePickerGame = it },
-                                        onOpenCategory = { cat ->
-                                            selectedCategory = cat
-                                            activeTab = AppTab.GAMES
+    CompositionLocalProvider(
+        LocalAnimationsEnabled provides extraSettings.animationsEnabled,
+        LocalHelpfulHintsEnabled provides extraSettings.helpfulHintsEnabled
+    ) {
+        WordVerseTheme(darkTheme = player.darkMode) {
+            val currentSession = activeGameSession
+            if (currentSession != null) {
+                val (currentGame, startStage) = currentSession
+                ActiveGameHostScreen(
+                    game = currentGame,
+                    difficulty = player.preferredDifficulty,
+                    initialStage = startStage,
+                    inventory = inventory,
+                    aiRepo = viewModel.aiRepository,
+                    isSignedIn = !currentUserId.isNullOrBlank(),
+                    onChangeDifficulty = { viewModel.setDifficulty(it) },
+                    onSpendForHint = { viewModel.spendForHint() },
+                    onSpendForTimeBoost = { viewModel.spendForTimeBoost() },
+                    onRecordResult = { g, d, s, w, dur, stage, stars ->
+                        viewModel.recordGameFinished(g, d, s, w, dur, stage, stars)
+                    },
+                    onBack = { activeGameSession = null },
+                    onOpenNextGame = { nextGame -> activeGameSession = nextGame to 1 }
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val useRail = maxWidth >= 600.dp
+                        Scaffold(
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            contentWindowInsets = WindowInsets.safeDrawing,
+                            bottomBar = {
+                                if (!useRail) {
+                                    NavigationBar(
+                                        windowInsets = WindowInsets.navigationBars
+                                    ) {
+                                        AppTab.entries.forEach { tab ->
+                                            val selected = activeTab == tab
+                                            NavigationBarItem(
+                                                selected = selected,
+                                                onClick = { activeTab = tab },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tab.label
+                                                    )
+                                                },
+                                                label = { Text(tab.label) },
+                                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                                            )
                                         }
-                                    )
-                                    AppTab.GAMES -> LibraryScreen(
-                                        selectedCategory = selectedCategory,
-                                        progressMap = progressMap,
-                                        stageProgressMap = stageProgressMap,
-                                        onSelectCategory = { selectedCategory = it },
-                                        onLaunchGame = { stagePickerGame = it }
-                                    )
-                                    AppTab.ARENA -> LeaderboardScreen(
-                                        player = player,
-                                        leaderboardState = leaderboardState,
-                                        currentUserId = currentUserId,
-                                        onAuthSuccess = onAuthChanged,
-                                        onLaunchGame = { stagePickerGame = it }
-                                    )
-                                    AppTab.PROFILE -> ProfileScreen(
-                                        player = player,
-                                        recentMatches = recentMatches,
-                                        totalStagesCleared = totalStagesCleared,
-                                        totalStarsEarned = totalStarsEarned,
-                                        isSignedIn = !currentUserId.isNullOrBlank(),
-                                        userEmail = userEmail,
-                                        onUpdateName = { viewModel.updateDisplayName(it) },
-                                        onToggleDarkMode = { viewModel.setDarkMode(it) },
-                                        onToggleSound = { viewModel.setSoundEnabled(it) },
-                                        onOpenStickerAlbum = { showStickerAlbum = true },
-                                        onAuthChanged = onAuthChanged
-                                    )
+                                    }
+                                }
+                            }
+                        ) { innerPadding ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                            ) {
+                                if (useRail) {
+                                    NavigationRail {
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        AppTab.entries.forEach { tab ->
+                                            val selected = activeTab == tab
+                                            NavigationRailItem(
+                                                selected = selected,
+                                                onClick = { activeTab = tab },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tab.label
+                                                    )
+                                                },
+                                                label = { Text(tab.label) }
+                                            )
+                                        }
+                                    }
+                                }
+                                AnimatedContent(
+                                    targetState = activeTab,
+                                    transitionSpec = {
+                                        if (extraSettings.animationsEnabled) {
+                                            fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                        } else {
+                                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                        }
+                                    },
+                                    label = "tabTransition",
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                ) { tab ->
+                                    when (tab) {
+                                        AppTab.HOME -> HomeScreen(
+                                            player = player,
+                                            inventory = inventory,
+                                            progressMap = progressMap,
+                                            stageProgressMap = stageProgressMap,
+                                            dailyClaimed = viewModel.isDailyClaimedToday(player),
+                                            freeSpinAvailable = viewModel.isFreeSpinAvailable(player),
+                                            isSignedIn = !currentUserId.isNullOrBlank(),
+                                            onClaimDaily = {
+                                                viewModel.claimDailyReward()
+                                                homeConfettiKey = (homeConfettiKey ?: 0) + 1
+                                            },
+                                            onClaimQuest = { quest ->
+                                                viewModel.claimDailyQuest(quest)
+                                                homeConfettiKey = (homeConfettiKey ?: 0) + 1
+                                            },
+                                            onOpenSpinWheel = { showSpinWheel = true },
+                                            onOpenStickerAlbum = { showStickerAlbum = true },
+                                            onOpenTrophyHall = { showTrophyHall = true },
+                                            onOpenCoinShop = { showCoinShop = true },
+                                            onSelectDifficulty = { viewModel.setDifficulty(it) },
+                                            onLaunchGame = { stagePickerGame = it },
+                                            onOpenCategory = { cat ->
+                                                selectedCategory = cat
+                                                activeTab = AppTab.GAMES
+                                            }
+                                        )
+                                        AppTab.GAMES -> LibraryScreen(
+                                            selectedCategory = selectedCategory,
+                                            progressMap = progressMap,
+                                            stageProgressMap = stageProgressMap,
+                                            onSelectCategory = { selectedCategory = it },
+                                            onLaunchGame = { stagePickerGame = it }
+                                        )
+                                        AppTab.ARENA -> LeaderboardScreen(
+                                            player = player,
+                                            leaderboardState = leaderboardState,
+                                            currentUserId = currentUserId,
+                                            onAuthSuccess = onAuthChanged,
+                                            onLaunchGame = { stagePickerGame = it }
+                                        )
+                                        AppTab.PROFILE -> ProfileScreen(
+                                            player = player,
+                                            extraSettings = extraSettings,
+                                            inventory = inventory,
+                                            progressMap = progressMap,
+                                            stageProgressMap = stageProgressMap,
+                                            recentMatches = recentMatches,
+                                            totalStagesCleared = totalStagesCleared,
+                                            totalStarsEarned = totalStarsEarned,
+                                            isSignedIn = !currentUserId.isNullOrBlank(),
+                                            userEmail = userEmail,
+                                            onUpdateName = { viewModel.updateDisplayName(it) },
+                                            onToggleDarkMode = { viewModel.setDarkMode(it) },
+                                            onToggleSound = { viewModel.setSoundEnabled(it) },
+                                            onToggleHaptics = { viewModel.setHapticsEnabled(it) },
+                                            onOpenStickerAlbum = { showStickerAlbum = true },
+                                            onOpenTrophyHall = { showTrophyHall = true },
+                                            onOpenCoinShop = { showCoinShop = true },
+                                            onOpenSettings = { showSettings = true },
+                                            onAuthChanged = onAuthChanged
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+
+                    ConfettiBurstOverlay(triggerKey = homeConfettiKey)
                 }
 
-                ConfettiBurstOverlay(triggerKey = homeConfettiKey)
-            }
+                stagePickerGame?.let { pickerGame ->
+                    StagePickerDialog(
+                        game = pickerGame,
+                        difficulty = player.preferredDifficulty,
+                        stageProgressMap = stageProgressMap,
+                        onSelectDifficulty = { viewModel.setDifficulty(it) },
+                        onSelectStage = { chosenStage ->
+                            stagePickerGame = null
+                            activeGameSession = pickerGame to chosenStage
+                        },
+                        onDismiss = { stagePickerGame = null }
+                    )
+                }
 
-            stagePickerGame?.let { pickerGame ->
-                StagePickerDialog(
-                    game = pickerGame,
-                    difficulty = player.preferredDifficulty,
-                    stageProgressMap = stageProgressMap,
-                    onSelectDifficulty = { viewModel.setDifficulty(it) },
-                    onSelectStage = { chosenStage ->
-                        stagePickerGame = null
-                        activeGameSession = pickerGame to chosenStage
-                    },
-                    onDismiss = { stagePickerGame = null }
-                )
-            }
+                if (showSpinWheel) {
+                    DailyLuckyWheelDialog(
+                        coins = player.coins,
+                        freeSpinAvailable = viewModel.isFreeSpinAvailable(player),
+                        onClaimSpin = { slice, isFree ->
+                            viewModel.claimLuckySpin(slice, isFree)
+                        },
+                        onDismiss = { showSpinWheel = false }
+                    )
+                }
 
-            if (showSpinWheel) {
-                DailyLuckyWheelDialog(
-                    coins = player.coins,
-                    freeSpinAvailable = viewModel.isFreeSpinAvailable(player),
-                    onClaimSpin = { slice, isFree ->
-                        viewModel.claimLuckySpin(slice, isFree)
-                    },
-                    onDismiss = { showSpinWheel = false }
-                )
-            }
+                if (showStickerAlbum) {
+                    StickerAlbumDialog(
+                        unlockedStickers = player.unlockedStickers,
+                        coins = player.coins,
+                        onBuySticker = { sticker, cost ->
+                            viewModel.buySticker(sticker, cost)
+                            homeConfettiKey = (homeConfettiKey ?: 0) + 1
+                        },
+                        onDismiss = { showStickerAlbum = false }
+                    )
+                }
 
-            if (showStickerAlbum) {
-                StickerAlbumDialog(
-                    unlockedStickers = player.unlockedStickers,
-                    onDismiss = { showStickerAlbum = false }
-                )
-            }
+                if (showCoinShop) {
+                    CoinShopDialog(
+                        coins = player.coins,
+                        inventory = inventory,
+                        unlockedStickers = player.unlockedStickers,
+                        freeSpinAvailable = viewModel.isFreeSpinAvailable(player),
+                        onBuyBundle = { bundle ->
+                            viewModel.buyShopBundle(bundle)
+                        },
+                        onBuySticker = { sticker, cost ->
+                            viewModel.buySticker(sticker, cost)
+                            homeConfettiKey = (homeConfettiKey ?: 0) + 1
+                        },
+                        onOpenLuckyWheel = { showSpinWheel = true },
+                        onDismiss = { showCoinShop = false }
+                    )
+                }
 
-            pendingLevelUp?.let { lvl ->
-                LevelUpCelebrationDialog(
-                    newLevel = lvl,
-                    onDismiss = { viewModel.dismissLevelUp() }
-                )
+                if (showTrophyHall) {
+                    AchievementsTrophyHallDialog(
+                        player = player,
+                        progressMap = progressMap,
+                        stageProgressMap = stageProgressMap,
+                        onDismiss = { showTrophyHall = false }
+                    )
+                }
+
+                if (showSettings) {
+                    SettingsScreenDialog(
+                        player = player,
+                        extraSettings = extraSettings,
+                        inventory = inventory,
+                        recentMatchCount = recentMatches.size,
+                        isSignedIn = !currentUserId.isNullOrBlank(),
+                        userEmail = userEmail,
+                        onUpdateName = { viewModel.updateDisplayName(it) },
+                        onToggleDarkMode = { viewModel.setDarkMode(it) },
+                        onToggleSound = { viewModel.setSoundEnabled(it) },
+                        onToggleHaptics = { viewModel.setHapticsEnabled(it) },
+                        onToggleAnimations = { viewModel.setAnimationsEnabled(it) },
+                        onToggleReminders = { viewModel.setDailyRemindersEnabled(it) },
+                        onToggleHelpfulHints = { viewModel.setHelpfulHintsEnabled(it) },
+                        onSelectDifficulty = { viewModel.setDifficulty(it) },
+                        onOpenCoinShop = { showCoinShop = true },
+                        onSyncNow = { viewModel.syncCloudNow() },
+                        onClearMatchHistory = { viewModel.clearMatchHistory() },
+                        onAuthChanged = onAuthChanged,
+                        onDismiss = { showSettings = false }
+                    )
+                }
+
+                pendingLevelUp?.let { lvl ->
+                    LevelUpCelebrationDialog(
+                        newLevel = lvl,
+                        onDismiss = { viewModel.dismissLevelUp() }
+                    )
+                }
             }
         }
     }

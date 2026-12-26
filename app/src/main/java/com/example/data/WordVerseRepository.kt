@@ -8,11 +8,15 @@ import com.example.data.local.LocalStageProgress
 import com.example.data.local.WordVerseDatabase
 import com.example.firebase.CloudGameRepository
 import com.example.firebase.CloudLeaderboardEntry
+import com.example.games.CoinShopCatalog
 import com.example.games.DailyQuestDef
 import com.example.games.Difficulty
 import com.example.games.GameCatalog
 import com.example.games.GameDefinition
 import com.example.games.GamificationCatalog
+import com.example.games.ShopBundle
+import com.example.games.ShopItemKind
+import com.example.games.StickerItem
 import com.example.games.WheelSlice
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -21,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 data class PlayerProfileState(
     val displayName: String = "Word Explorer",
@@ -47,14 +52,30 @@ data class GameFinishSummary(
     val previousLevel: Int,
     val newLevel: Int,
     val newlyUnlockedStickers: List<String>,
-    val newlyUnlockedBadges: List<String>
+    val newlyUnlockedBadges: List<String>,
+    val doubleRewardsApplied: Boolean = false
 ) {
     val leveledUp: Boolean get() = newLevel > previousLevel
 }
 
+data class DailyClaimResult(
+    val claimed: Boolean,
+    val coinsEarned: Int,
+    val streakFreezeUsed: Boolean = false,
+    val streakReset: Boolean = false,
+    val newStreakDays: Int = 1
+)
+
+sealed interface SpendFeedback {
+    data class UsedToken(val remainingTokens: Int) : SpendFeedback
+    data class PaidCoins(val coinCost: Int) : SpendFeedback
+    data object InsufficientFunds : SpendFeedback
+}
+
 class WordVerseRepository(
     context: Context,
-    private val cloudRepo: CloudGameRepository? = null
+    private val cloudRepo: CloudGameRepository? = null,
+    private val appPreferences: AppPreferences? = null
 ) {
     private val dao = WordVerseDatabase.getInstance(context).dao()
 
@@ -98,6 +119,18 @@ class WordVerseRepository(
 
     fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
+    private fun daysBetweenIso(earlierIso: String, laterIso: String): Long? {
+        if (earlierIso.isBlank() || laterIso.isBlank()) return null
+        return try {
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val d1 = fmt.parse(earlierIso) ?: return null
+            val d2 = fmt.parse(laterIso) ?: return null
+            TimeUnit.MILLISECONDS.toDays(d2.time - d1.time)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun ensureInitialized(defaultName: String? = null) {
         val current = dao.getPlayerStats()
         if (current == null) {
@@ -111,6 +144,20 @@ class WordVerseRepository(
             )
         } else if (!defaultName.isNullOrBlank() && current.displayName == "Word Explorer") {
             dao.upsertPlayerStats(current.copy(displayName = defaultName.take(40)))
+        }
+        resetDailyQuestsIfNewDay()
+    }
+
+    suspend fun resetDailyQuestsIfNewDay() {
+        val prefs = appPreferences ?: return
+        val today = todayIso()
+        val lastReset = prefs.getLastQuestResetDate()
+        if (lastReset != today) {
+            val current = dao.getPlayerStats()
+            if (current != null && current.dailyQuestClaimedCsv.isNotBlank()) {
+                dao.upsertPlayerStats(current.copy(dailyQuestClaimedCsv = ""))
+            }
+            prefs.setLastQuestResetDate(today)
         }
     }
 
@@ -138,18 +185,90 @@ class WordVerseRepository(
     }
 
     suspend fun spendCoins(amount: Int): Boolean {
+        if (amount <= 0) return true
         val current = dao.getPlayerStats() ?: LocalPlayerStats()
         if (current.coins < amount) return false
         dao.upsertPlayerStats(current.copy(coins = current.coins - amount))
+        syncProfileToCloud()
         return true
     }
 
-    suspend fun claimDailyReward(): Pair<Boolean, Int> {
+    suspend fun purchaseBundle(bundle: ShopBundle): Boolean {
+        val spent = spendCoins(bundle.costCoins)
+        if (!spent) return false
+        val prefs = appPreferences ?: return true
+        when (bundle.kind) {
+            ShopItemKind.HINT_TOKENS -> prefs.addHintTokens(bundle.quantity)
+            ShopItemKind.TIME_BOOSTS -> prefs.addTimeBoosts(bundle.quantity)
+            ShopItemKind.DOUBLE_REWARDS -> prefs.addDoubleRewardRounds(bundle.quantity)
+            ShopItemKind.STREAK_FREEZE -> prefs.addStreakFreezes(bundle.quantity)
+        }
+        return true
+    }
+
+    suspend fun purchaseSticker(sticker: StickerItem, costCoins: Int): Boolean {
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        val stickers = current.unlockedStickersCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+        if (sticker.id in stickers) return false
+        if (current.coins < costCoins) return false
+        stickers.add(sticker.id)
+        dao.upsertPlayerStats(
+            current.copy(
+                coins = current.coins - costCoins,
+                unlockedStickersCsv = stickers.joinToString(",")
+            )
+        )
+        syncProfileToCloud()
+        return true
+    }
+
+    suspend fun consumeHintTokenOrCoins(): SpendFeedback {
+        val prefs = appPreferences
+        if (prefs != null && prefs.consumeHintToken()) {
+            return SpendFeedback.UsedToken(prefs.inventory.value.hintTokens)
+        }
+        return if (spendCoins(CoinShopCatalog.INSTANT_HINT_COIN_COST)) {
+            SpendFeedback.PaidCoins(CoinShopCatalog.INSTANT_HINT_COIN_COST)
+        } else {
+            SpendFeedback.InsufficientFunds
+        }
+    }
+
+    suspend fun consumeTimeBoostOrCoins(): SpendFeedback {
+        val prefs = appPreferences
+        if (prefs != null && prefs.consumeTimeBoost()) {
+            return SpendFeedback.UsedToken(prefs.inventory.value.timeBoosts)
+        }
+        return if (spendCoins(CoinShopCatalog.INSTANT_TIME_BOOST_COIN_COST)) {
+            SpendFeedback.PaidCoins(CoinShopCatalog.INSTANT_TIME_BOOST_COIN_COST)
+        } else {
+            SpendFeedback.InsufficientFunds
+        }
+    }
+
+    suspend fun claimDailyReward(): DailyClaimResult {
         val today = todayIso()
         val current = dao.getPlayerStats() ?: LocalPlayerStats()
-        if (current.lastDailyClaimDate == today) return false to 0
+        if (current.lastDailyClaimDate == today) {
+            return DailyClaimResult(claimed = false, coinsEarned = 0, newStreakDays = current.streakDays)
+        }
 
-        val newStreak = if (current.lastDailyClaimDate.isNotEmpty()) current.streakDays + 1 else 1
+        val gapDays = daysBetweenIso(current.lastDailyClaimDate, today)
+        var freezeUsed = false
+        var streakReset = false
+        val newStreak = when {
+            gapDays == null -> 1
+            gapDays <= 1L -> current.streakDays + 1
+            appPreferences?.consumeStreakFreeze() == true -> {
+                freezeUsed = true
+                current.streakDays + 1
+            }
+            else -> {
+                streakReset = true
+                1
+            }
+        }
+
         val bonusCoins = 50 + (newStreak.coerceAtMost(7) * 15)
         val bonusPoints = 100
         val badges = current.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
@@ -169,13 +288,20 @@ class WordVerseRepository(
         )
         dao.upsertPlayerStats(updated)
         syncProfileToCloud()
-        return true to bonusCoins
+        return DailyClaimResult(
+            claimed = true,
+            coinsEarned = bonusCoins,
+            streakFreezeUsed = freezeUsed,
+            streakReset = streakReset,
+            newStreakDays = newStreak
+        )
     }
 
     suspend fun claimLuckySpin(slice: WheelSlice, isFree: Boolean): String? {
         val current = dao.getPlayerStats() ?: LocalPlayerStats()
-        if (!isFree && current.coins < 50) return null
-        val coinCost = if (isFree) 0 else 50
+        val spinCost = CoinShopCatalog.BONUS_SPIN_COIN_COST
+        if (!isFree && current.coins < spinCost) return null
+        val coinCost = if (isFree) 0 else spinCost
         val stickers = current.unlockedStickersCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
         stickers.add("sticker_owl")
 
@@ -196,10 +322,12 @@ class WordVerseRepository(
                 unlockedStickersCsv = stickers.joinToString(",")
             )
         )
+        syncProfileToCloud()
         return newlyUnlockedTitle
     }
 
     suspend fun claimDailyQuest(quest: DailyQuestDef): Boolean {
+        resetDailyQuestsIfNewDay()
         val current = dao.getPlayerStats() ?: LocalPlayerStats()
         val claimed = current.dailyQuestClaimedCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
         if (quest.id in claimed) return false
@@ -211,6 +339,7 @@ class WordVerseRepository(
                 dailyQuestClaimedCsv = claimed.joinToString(",")
             )
         )
+        syncProfileToCloud()
         return true
     }
 
@@ -231,7 +360,9 @@ class WordVerseRepository(
         val safeStage = stageNumber.coerceIn(1, GameCatalog.STAGES_PER_GAME)
         val safeStars = if (won) starsEarned.coerceIn(1, 3) else 0
         val earnedScore = (rawScore.coerceAtLeast(0)) * difficulty.pointsMultiplier
-        val earnedCoins = if (won) 20 + (difficulty.pointsMultiplier * 10) + (safeStars * 5) else 5
+        val doubleApplied = appPreferences?.consumeDoubleRewardRound() == true
+        val rewardMult = if (doubleApplied) 2 else 1
+        val earnedCoins = (if (won) 20 + (difficulty.pointsMultiplier * 10) + (safeStars * 5) else 5) * rewardMult
 
         val prev = dao.getProgress(game.number)
         val updatedProgress = LocalGameProgress(
@@ -273,7 +404,7 @@ class WordVerseRepository(
         val newPoints = current.totalPoints + earnedScore
         val newWins = current.wins + if (won) 1 else 0
         val newPlays = current.gamesPlayed + 1
-        val earnedXp = (if (won) 55 + (safeStars * 25) else 20) * difficulty.pointsMultiplier
+        val earnedXp = ((if (won) 55 + (safeStars * 25) else 20) * difficulty.pointsMultiplier) * rewardMult
         val prevLevel = GamificationCatalog.levelForXp(current.xp)
         val newXp = current.xp + earnedXp
         val newLevel = GamificationCatalog.levelForXp(newXp)
@@ -330,15 +461,18 @@ class WordVerseRepository(
 
         val repo = cloudRepo
         if (repo != null && Firebase.auth.currentUser != null) {
-            repo.recordGameResult(
-                gameNumber = game.number,
-                gameTitle = game.title,
-                difficulty = difficulty.name,
-                score = earnedScore,
-                won = won,
-                durationSeconds = durationSeconds
-            )
-            syncProfileToCloud()
+            try {
+                repo.recordGameResult(
+                    gameNumber = game.number,
+                    gameTitle = game.title,
+                    difficulty = difficulty.name,
+                    score = earnedScore,
+                    won = won,
+                    durationSeconds = durationSeconds
+                )
+                syncProfileToCloud()
+            } catch (_: Exception) {
+            }
         }
         val newStickerTitles = (stickers - prevStickers).mapNotNull { id ->
             GamificationCatalog.stickers.firstOrNull { it.id == id }?.title
@@ -353,27 +487,39 @@ class WordVerseRepository(
             previousLevel = prevLevel,
             newLevel = newLevel,
             newlyUnlockedStickers = newStickerTitles,
-            newlyUnlockedBadges = newBadgeTitles
+            newlyUnlockedBadges = newBadgeTitles,
+            doubleRewardsApplied = doubleApplied
         )
     }
 
-    suspend fun syncProfileToCloud() {
-        val repo = cloudRepo ?: return
-        if (Firebase.auth.currentUser == null) return
-        val current = dao.getPlayerStats() ?: return
-        val completedCount = dao.getAllProgressList().count { it.completed }.coerceAtMost(90)
-        val badges = current.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.take(30)
-        repo.upsertProfileAndLeaderboard(
-            displayName = current.displayName,
-            totalPoints = current.totalPoints.toLong(),
-            coins = current.coins.toLong(),
-            streakDays = current.streakDays.toLong(),
-            gamesPlayed = current.gamesPlayed.toLong(),
-            wins = current.wins.toLong(),
-            gamesCompleted = completedCount.toLong(),
-            lastDailyClaimDate = current.lastDailyClaimDate,
-            preferredDifficulty = current.preferredDifficulty,
-            unlockedBadges = badges
-        )
+    suspend fun syncProfileToCloud(): Result<Unit> {
+        val repo = cloudRepo ?: return Result.failure(IllegalStateException("Sign in with Google to sync to the cloud."))
+        if (Firebase.auth.currentUser == null) {
+            return Result.failure(IllegalStateException("Sign in with Google to sync to the cloud."))
+        }
+        val current = dao.getPlayerStats() ?: return Result.failure(IllegalStateException("No profile data yet."))
+        return try {
+            val completedCount = dao.getAllProgressList().count { it.completed }.coerceAtMost(90)
+            val badges = current.unlockedBadgesCsv.split(",").filter { it.isNotBlank() }.take(30)
+            repo.upsertProfileAndLeaderboard(
+                displayName = current.displayName,
+                totalPoints = current.totalPoints.toLong(),
+                coins = current.coins.toLong(),
+                streakDays = current.streakDays.toLong(),
+                gamesPlayed = current.gamesPlayed.toLong(),
+                wins = current.wins.toLong(),
+                gamesCompleted = completedCount.toLong(),
+                lastDailyClaimDate = current.lastDailyClaimDate,
+                preferredDifficulty = current.preferredDifficulty,
+                unlockedBadges = badges
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearMatchHistory() {
+        dao.clearMatchHistory()
     }
 }

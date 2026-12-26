@@ -170,6 +170,22 @@ Play completely **offline** with automatic local Room persistence, or sign in wi
 ./gradlew :app:testDebugUnitTest
 ```
 
+### CI/CD, Tags & Automated Releases
+WordVerse ships with ready-to-use GitHub Actions workflows in `.github/workflows/`:
+- **Android CI (`ci.yml`)** — Runs unit tests and builds a downloadable Debug APK on every push and pull request.
+- **Android Release (`release.yml`)** — Triggers automatically on version tags (`v*`) or manual dispatch to build APKs/AABs, generate `SHA256SUMS.txt`, extract release notes from `CHANGELOG.md` (+ auto-generated commit notes via `.github/release.yml`), and publish a **GitHub Release**.
+- **Create Version Tag (`auto-tag.yml`)** — Manual workflow to bump `patch`/`minor`/`major` (or set a custom tag) and push the tag.
+
+To cut a release from your terminal:
+```bash
+git tag -a v1.3.0 -m "WordVerse v1.3.0"
+git push origin v1.3.0
+```
+
+> **Optional Signed Release Secrets** (Repository Settings → Secrets and variables → Actions):
+> - `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` — enables signed `release.apk` and `release.aab` outputs (alias: `upload`). Without these, releases still publish the ready-to-install `debug.apk`.
+> - `GOOGLE_SERVICES_JSON_BASE64` — optionally restores `app/google-services.json` during CI/Release builds.
+
 ---
 
 ## Verified Word Bank Highlights

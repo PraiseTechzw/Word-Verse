@@ -244,8 +244,8 @@ fun Interactive3DStickerCard(
 }
 
 /**
- * Live interactive Compose Canvas illustration: tap anywhere on it to spin the orbiting
- * word sparks faster, bounce the glowing mascot core, and trigger sparkle ripples!
+ * Live interactive Compose Canvas mascot orb matching WordVerse's cute smiling pastel orb!
+ * Tap anywhere on it to bounce, flash sparkles, and emit a gentle shockwave ring.
  */
 @Composable
 fun AnimatedWordMascotIllustration(
@@ -255,11 +255,10 @@ fun AnimatedWordMascotIllustration(
 ) {
     val view = LocalView.current
     var pulse by remember { mutableStateOf(false) }
-    var boostAngle by remember { mutableFloatStateOf(0f) }
 
     val scale by animateFloatAsState(
-        if (pulse) 1.12f else 1f,
-        spring(dampingRatio = 0.38f, stiffness = 360f),
+        if (pulse) 1.16f else 1f,
+        spring(dampingRatio = 0.4f, stiffness = 360f),
         label = "mascotScale"
     )
     val ripple by animateFloatAsState(
@@ -267,24 +266,24 @@ fun AnimatedWordMascotIllustration(
         tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "mascotRipple"
     )
-    val infinite = rememberInfiniteTransition(label = "orbit")
-    val orbitDeg by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitDeg"
-    )
+    val infinite = rememberInfiniteTransition(label = "mascotFloat")
     val bob by infinite.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
+        initialValue = -3.5f,
+        targetValue = 3.5f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "bob"
+    )
+    val sparkleAlpha by infinite.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sparkleAlpha"
     )
 
     LaunchedEffect(pulse) {
@@ -299,7 +298,6 @@ fun AnimatedWordMascotIllustration(
             .pointerInput(Unit) {
                 detectTapGestures {
                     pulse = true
-                    boostAngle += 65f
                     SoundFeedback.tap(view)
                     onInteract?.invoke()
                 }
@@ -307,71 +305,104 @@ fun AnimatedWordMascotIllustration(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = minOf(size.width, size.height) * 0.42f
+            val center = Offset(size.width / 2f, size.height / 2f + bob)
+            val r = minOf(size.width, size.height) * 0.41f * scale
 
-            // Ambient soft glow halo
+            // Soft golden-yellow outer aura glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(CobaltPrimary.copy(alpha = 0.25f), Color.Transparent),
+                    colors = listOf(MascotButter.copy(alpha = 0.85f), Color.Transparent),
                     center = center,
-                    radius = radius * 1.18f
+                    radius = r * 1.38f
                 ),
-                radius = radius * 1.18f,
+                radius = r * 1.38f,
                 center = center
             )
 
-            // Interactive tap shockwave ring
+            // Interactive tap ripple ring
             if (ripple > 0.02f) {
                 drawCircle(
                     color = MarigoldBright.copy(alpha = (1f - ripple) * 0.7f),
-                    radius = radius * (0.6f + ripple * 0.65f),
+                    radius = r * (1.0f + ripple * 0.42f),
                     center = center,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6f * (1f - ripple))
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f * (1f - ripple))
                 )
             }
 
-            // Orbiting glossy word spark orbs
-            val orbColors = listOf(MarigoldBright, EmeraldTertiary, CoralError, AccentViolet)
-            orbColors.forEachIndexed { idx, col ->
-                val angleRad = Math.toRadians(((orbitDeg + boostAngle) + idx * 90f).toDouble())
-                val ox = center.x + (cos(angleRad) * radius * 0.88f).toFloat()
-                val oy = center.y + (sin(angleRad) * radius * 0.56f).toFloat() + bob * (if (idx % 2 == 0) 0.5f else -0.5f)
-                drawCircle(color = col.copy(alpha = 0.28f), radius = 14f, center = Offset(ox, oy))
-                drawCircle(color = col, radius = 8f, center = Offset(ox, oy))
-                drawCircle(color = Color.White.copy(alpha = 0.8f), radius = 2.6f, center = Offset(ox - 2.2f, oy - 2.2f))
-            }
-
-            // Center glossy orb badge
-            val coreCenter = Offset(center.x, center.y + bob * 0.7f)
+            // Main iridescent pastel orb body
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF5A80FF), CobaltPrimaryDark),
-                    center = Offset(coreCenter.x - radius * 0.16f, coreCenter.y - radius * 0.18f),
-                    radius = radius * 0.72f
+                    colors = listOf(Color.White, MascotMint, MascotBlue),
+                    center = Offset(center.x - r * 0.25f, center.y - r * 0.28f),
+                    radius = r * 1.45f
                 ),
-                radius = radius * 0.52f * scale,
-                center = coreCenter
+                radius = r,
+                center = center
+            )
+            // Soft outer rim sheen
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f),
+                radius = r,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+            )
+
+            // Glossy top-left highlight oval
+            drawOval(
+                color = Color.White.copy(alpha = 0.65f),
+                topLeft = Offset(center.x - r * 0.56f, center.y - r * 0.64f),
+                size = Size(r * 0.48f, r * 0.26f)
+            )
+
+            // Cute rosy blush cheeks
+            drawCircle(
+                color = Color(0xFFFF8FAB).copy(alpha = 0.55f),
+                radius = r * 0.16f,
+                center = Offset(center.x - r * 0.42f, center.y + r * 0.16f)
             )
             drawCircle(
-                color = Color.White,
-                radius = radius * 0.52f * scale,
-                center = coreCenter,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f)
+                color = Color(0xFFFF8FAB).copy(alpha = 0.55f),
+                radius = r * 0.16f,
+                center = Offset(center.x + r * 0.42f, center.y + r * 0.16f)
             )
+
+            // Cute dark glossy eyes + tiny white sparkle dots
+            val eyeOffsetX = r * 0.28f
+            val eyeY = center.y - r * 0.04f
+            val eyeR = r * 0.11f
+            drawCircle(color = InkOnLight, radius = eyeR, center = Offset(center.x - eyeOffsetX, eyeY))
+            drawCircle(color = InkOnLight, radius = eyeR, center = Offset(center.x + eyeOffsetX, eyeY))
+            drawCircle(color = Color.White, radius = eyeR * 0.38f, center = Offset(center.x - eyeOffsetX - eyeR * 0.28f, eyeY - eyeR * 0.28f))
+            drawCircle(color = Color.White, radius = eyeR * 0.38f, center = Offset(center.x + eyeOffsetX - eyeR * 0.28f, eyeY - eyeR * 0.28f))
+
+            // Tiny happy curved smile
+            val smilePath = Path().apply {
+                moveTo(center.x - r * 0.17f, center.y + r * 0.16f)
+                quadraticTo(center.x, center.y + r * 0.34f, center.x + r * 0.17f, center.y + r * 0.16f)
+            }
+            drawPath(
+                path = smilePath,
+                color = InkOnLight,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = r * 0.08f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            )
+
+            // Floating gold sparkle star at top-right
+            val spX = center.x + r * 0.85f
+            val spY = center.y - r * 0.72f
+            val sp = r * 0.22f
+            val starPath = Path().apply {
+                moveTo(spX, spY - sp)
+                quadraticTo(spX, spY, spX + sp, spY)
+                quadraticTo(spX, spY, spX, spY + sp)
+                quadraticTo(spX, spY, spX - sp, spY)
+                quadraticTo(spX, spY, spX, spY - sp)
+                close()
+            }
+            drawPath(starPath, color = MarigoldBright.copy(alpha = sparkleAlpha))
         }
-        Icon(
-            imageVector = if (streakDays >= 3) Icons.Rounded.AutoAwesome else Icons.Rounded.Star,
-            contentDescription = "Interactive mascot illustration — tap to spin",
-            tint = MarigoldBright,
-            modifier = Modifier
-                .size(28.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationY = bob
-                }
-        )
     }
 }
 
@@ -393,7 +424,7 @@ fun ConfettiBurstOverlay(
     triggerKey: Any?,
     modifier: Modifier = Modifier
 ) {
-    if (triggerKey == null) return
+    if (triggerKey == null || !LocalAnimationsEnabled.current) return
     val particles = remember(triggerKey) {
         val palette = listOf(CobaltPrimary, MarigoldBright, EmeraldTertiary, CoralError, AccentViolet, AccentCyan)
         val rng = Random(triggerKey.hashCode())
@@ -450,7 +481,8 @@ fun ConfettiBurstOverlay(
 }
 
 /**
- * Interactive XP Level progress bar with live animated mascot orb.
+ * Gold-rimmed XP Level card matching WordVerse's Home Hub layout with the cute
+ * smiling mascot orb on the right side.
  */
 @Composable
 fun XpLevelBar(
@@ -470,51 +502,51 @@ fun XpLevelBar(
         label = "xpBar"
     )
 
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, GoldTrimSoft),
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Level $level  |  $rank",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                LinearProgressIndicator(
+                    progress = { animatedProgress.coerceAtLeast(0.06f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp)),
+                    color = CobaltPrimary,
+                    trackColor = CreamWarmPill
+                )
+                Text(
+                    text = "$into/${GamificationCatalog.XP_PER_LEVEL} XP",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             AnimatedWordMascotIllustration(
-                modifier = Modifier.size(62.dp),
+                modifier = Modifier.size(64.dp),
                 streakDays = streakDays,
                 onInteract = onOpenStickers
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Lv. $level • $rank",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "$into/${GamificationCatalog.XP_PER_LEVEL} XP",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CobaltPrimary
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(9.dp)
-                        .clip(RoundedCornerShape(5.dp)),
-                    color = CobaltPrimary,
-                    trackColor = CobaltContainer
-                )
-            }
         }
     }
 }
+

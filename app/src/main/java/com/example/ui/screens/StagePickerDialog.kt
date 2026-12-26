@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.LocalStageProgress
@@ -26,13 +30,13 @@ import com.example.games.Difficulty
 import com.example.games.GameCatalog
 import com.example.games.GameDefinition
 import com.example.ui.components.rememberPulseScale
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldTertiary
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MarigoldBright
-import com.example.ui.theme.MarigoldContainer
-import com.example.ui.theme.MarigoldSecondary
+import com.example.ui.theme.*
 
+/**
+ * Clean centered Stage Picker matching the circular 3-column stage grid design:
+ * warm cream circles with gold stars underneath, solid cobalt circle for the
+ * current recommended stage, padlock icons for locked stages, and bold pill CTA.
+ */
 @Composable
 fun StagePickerDialog(
     game: GameDefinition,
@@ -45,9 +49,6 @@ fun StagePickerDialog(
     val clearedCount = (1..GameCatalog.STAGES_PER_GAME).count { stage ->
         stageProgressMap[game.number to stage]?.cleared == true
     }
-    val starsEarned = (1..GameCatalog.STAGES_PER_GAME).sumOf { stage ->
-        stageProgressMap[game.number to stage]?.stars ?: 0
-    }
     val highestCleared = (1..GameCatalog.STAGES_PER_GAME).lastOrNull { stage ->
         stageProgressMap[game.number to stage]?.cleared == true
     } ?: 0
@@ -57,174 +58,154 @@ fun StagePickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .widthIn(max = 440.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 380.dp),
+            shape = RoundedCornerShape(30.dp),
+            color = IvorySurface,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.5.dp, GoldTrimSoft)
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(game.category.container),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = game.icon,
-                            contentDescription = null,
-                            tint = game.category.accent,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "#${game.number} • ${game.title}",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "$clearedCount/${GameCatalog.STAGES_PER_GAME} stages • $starsEarned/${GameCatalog.STAGES_PER_GAME * 3} ★ • ${difficulty.label}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "${game.title} - Stages",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InkOnLight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close stage picker")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close stage picker", tint = InkOnLight)
                     }
                 }
 
-                LinearProgressIndicator(
-                    progress = { clearedCount.toFloat() / GameCatalog.STAGES_PER_GAME },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = game.category.accent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-
-                // Quick Difficulty Level Switcher right inside Stage Picker
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Difficulty.entries.forEach { diff ->
-                        val isSelected = diff == difficulty
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectDifficulty(diff) },
-                            label = {
-                                Text(
-                                    text = "${diff.label} ${diff.pointsMultiplier}×",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = "Choose a Stage (Stages unlock as you clear them)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    (1..GameCatalog.STAGES_PER_GAME).chunked(5).forEach { rowStages ->
+                // Circular Stage Grid (1..10)
+                val rows = (1..GameCatalog.STAGES_PER_GAME).chunked(3)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rows.forEach { rowStages ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
                         ) {
                             rowStages.forEach { stage ->
                                 val progress = stageProgressMap[game.number to stage]
                                 val cleared = progress?.cleared == true
                                 val stars = progress?.stars ?: 0
                                 val unlocked = stage <= nextUnlockedStage
-                                val isRecommended = stage == nextUnlockedStage && !cleared
-                                val recScale = rememberPulseScale(
-                                    enabled = isRecommended,
-                                    minScale = 0.97f,
-                                    maxScale = 1.05f,
-                                    durationMs = 950
-                                )
+                                val isCurrent = stage == nextUnlockedStage
+                                val pulse = rememberPulseScale(enabled = isCurrent, minScale = 0.96f, maxScale = 1.06f, durationMs = 950)
 
-                                Surface(
+                                Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .heightIn(min = 66.dp)
                                         .graphicsLayer {
-                                            scaleX = recScale
-                                            scaleY = recScale
+                                            scaleX = pulse
+                                            scaleY = pulse
                                         }
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(18.dp))
                                         .clickable(enabled = unlocked) { onSelectStage(stage) }
+                                        .padding(vertical = 4.dp)
                                         .testTag("stage_tile_${game.number}_$stage"),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = when {
-                                        cleared -> EmeraldContainer
-                                        isRecommended -> MaterialTheme.colorScheme.primaryContainer
-                                        unlocked -> MaterialTheme.colorScheme.surfaceVariant
-                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                    },
-                                    border = if (isRecommended) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                    else if (cleared) BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.35f))
-                                    else null
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        if (!unlocked) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Lock,
-                                                contentDescription = "Stage $stage locked",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = "$stage",
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                            )
-                                        } else {
-                                            Text(
-                                                text = "$stage",
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = if (cleared) EmeraldTertiary else if (isRecommended) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                for (i in 1..3) {
-                                                    Icon(
-                                                        imageVector = if (i <= stars) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                                        contentDescription = null,
-                                                        tint = if (i <= stars) MarigoldSecondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                                        modifier = Modifier.size(12.dp)
-                                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(58.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isCurrent -> CobaltPrimary
+                                                    cleared -> CreamWarmPill
+                                                    unlocked -> CreamWarmPill
+                                                    else -> CreamWarmPill.copy(alpha = 0.6f)
                                                 }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$stage",
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 20.sp,
+                                            color = when {
+                                                isCurrent -> Color.White
+                                                unlocked -> InkOnLight
+                                                else -> InkMuted.copy(alpha = 0.5f)
+                                            }
+                                        )
+                                    }
+
+                                    if (!unlocked) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "Stage $stage locked",
+                                            tint = InkMuted.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            for (i in 1..3) {
+                                                Icon(
+                                                    imageVector = if (i <= stars) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                    contentDescription = null,
+                                                    tint = if (i <= stars) MarigoldBright else IvoryOutline,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
                                             }
                                         }
                                     }
                                 }
+                            }
+                            // Center single trailing stage 10 neatly
+                            if (rowStages.size < 3) {
+                                repeat(3 - rowStages.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Compact difficulty level chips
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Difficulty.entries.forEach { diff ->
+                        val selected = diff == difficulty
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .clickable { onSelectDifficulty(diff) },
+                            shape = CircleShape,
+                            color = if (selected) CobaltContainer else CreamWarmPill,
+                            border = if (selected) BorderStroke(1.5.dp, CobaltPrimary) else null
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text(
+                                    text = "${diff.label} ${diff.pointsMultiplier}×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) CobaltPrimary else InkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -234,46 +215,20 @@ fun StagePickerDialog(
                     onClick = { onSelectStage(nextUnlockedStage) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("stage_picker_play_button"),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (clearedCount >= GameCatalog.STAGES_PER_GAME) "Replay Stage $nextUnlockedStage"
-                        else "Play Stage $nextUnlockedStage"
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CobaltPrimary,
+                        contentColor = Color.White
                     )
-                }
-
-                if (starsEarned > 0) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MarigoldContainer
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(MarigoldBright.copy(alpha = 0.35f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, tint = MarigoldSecondary, modifier = Modifier.size(15.dp))
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Earn 3★ on every stage for bonus coins!",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF4F3400)
-                            )
-                        }
-                    }
+                ) {
+                    Text(
+                        text = if (clearedCount >= GameCatalog.STAGES_PER_GAME) "Replay Stage $nextUnlockedStage"
+                        else "Play Stage $nextUnlockedStage",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

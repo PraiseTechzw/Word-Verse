@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,18 +17,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.PlayerInventoryState
 import com.example.data.PlayerProfileState
 import com.example.data.local.LocalGameProgress
 import com.example.data.local.LocalStageProgress
@@ -36,7 +46,7 @@ import com.example.games.GameCatalog
 import com.example.games.GameCategory
 import com.example.games.GameDefinition
 import com.example.games.GamificationCatalog
-import com.example.ui.components.Interactive3DStickerCard
+import com.example.ui.components.HomeAchievementsBannerCard
 import com.example.ui.components.InteractiveQuestsCard
 import com.example.ui.components.XpLevelBar
 import com.example.ui.components.rememberPulseScale
@@ -46,6 +56,7 @@ import java.util.Calendar
 @Composable
 fun HomeScreen(
     player: PlayerProfileState,
+    inventory: PlayerInventoryState = PlayerInventoryState(),
     progressMap: Map<Int, LocalGameProgress>,
     stageProgressMap: Map<Pair<Int, Int>, LocalStageProgress>,
     dailyClaimed: Boolean,
@@ -55,6 +66,8 @@ fun HomeScreen(
     onClaimQuest: (DailyQuestDef) -> Unit,
     onOpenSpinWheel: () -> Unit,
     onOpenStickerAlbum: () -> Unit,
+    onOpenTrophyHall: () -> Unit,
+    onOpenCoinShop: () -> Unit = {},
     onSelectDifficulty: (Difficulty) -> Unit,
     onLaunchGame: (GameDefinition) -> Unit,
     onOpenCategory: (GameCategory) -> Unit
@@ -62,49 +75,58 @@ fun HomeScreen(
     val dailyGame = GameCatalog.dailyGame(Calendar.getInstance().get(Calendar.DAY_OF_YEAR))
     val aiMaster = GameCatalog.byNumber(61)
     val wordStory = GameCatalog.byNumber(41)
-    val wordKingdom = GameCatalog.byNumber(63)
-    val completedCount = progressMap.values.count { it.completed }
     val totalStagesCleared = stageProgressMap.values.count { it.cleared }
     val totalStarsEarned = stageProgressMap.values.sumOf { it.stars }
+    val nextStageDisplay = (totalStagesCleared + 1).coerceAtMost(GameCatalog.TOTAL_STAGES)
 
-    val heroPreview = if (LocalInspectionMode.current) painterResource(R.drawable.img_word_hero) else null
     val aiPreview = if (LocalInspectionMode.current) painterResource(R.drawable.img_ai_master) else null
     val trophyPreview = if (LocalInspectionMode.current) painterResource(R.drawable.img_daily_trophy) else null
     val kingdomPreview = if (LocalInspectionMode.current) painterResource(R.drawable.img_kingdom_banner) else null
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Greeting + Stats Pills
+        // 1. Greeting + Streak & Coins pills with crisp captions below
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Hello, ${player.displayName.substringBefore(" ")}",
-                        style = MaterialTheme.typography.headlineLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$completedCount of 90 games mastered • ${if (isSignedIn) "Cloud Synced" else "Offline Mode"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Hi, ${player.displayName.substringBefore(" ")}!",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(top = 4.dp)
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatPill(Icons.Rounded.LocalFireDepartment, "${player.streakDays}", AccentCoral, AccentCoralContainer)
-                    StatPill(Icons.Rounded.MonetizationOn, "${player.coins}", MarigoldSecondary, MarigoldContainer)
+                    TopMetricPill(
+                        icon = Icons.Rounded.LocalFireDepartment,
+                        value = "${player.streakDays}",
+                        caption = "Streak",
+                        iconTint = WheelCtaOrange,
+                        bg = CreamWarmPill
+                    )
+                    TopMetricPill(
+                        icon = Icons.Rounded.MonetizationOn,
+                        value = "%,d".format(player.coins),
+                        caption = "Shop",
+                        iconTint = MarigoldBright,
+                        bg = CreamWarmPill,
+                        onClick = onOpenCoinShop,
+                        testTag = "home_coins_shop_pill"
+                    )
                 }
             }
         }
 
-        // XP Level Bar with Live Interactive Mascot Illustration
+        // 2. Gold-Trimmed XP Level Bar + Cute Smiling Mascot Orb on right
         item {
             XpLevelBar(
                 xp = player.xp,
@@ -113,13 +135,13 @@ fun HomeScreen(
             )
         }
 
-        // Interactive Arcade Strip: Spin Wheel + 3D Sticker Book
+        // 3. Dual Gold-Trimmed Action Cards: Lucky Wheel & 3D Stickers
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val spinPulse = rememberPulseScale(enabled = freeSpinAvailable, minScale = 0.99f, maxScale = 1.025f)
+                val spinPulse = rememberPulseScale(enabled = freeSpinAvailable, minScale = 0.99f, maxScale = 1.02f)
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -131,32 +153,33 @@ fun HomeScreen(
                         .clickable { onOpenSpinWheel() }
                         .testTag("open_spin_wheel_card"),
                     shape = RoundedCornerShape(20.dp),
-                    color = if (freeSpinAvailable) MarigoldContainer else MaterialTheme.colorScheme.surface
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, GoldTrim),
+                    shadowElevation = 2.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(MarigoldSecondary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Casino, contentDescription = null, tint = MarigoldSecondary, modifier = Modifier.size(22.dp))
-                        }
+                        MiniWheelBadge(modifier = Modifier.size(40.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Lucky Wheel", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                             Text(
-                                text = if (freeSpinAvailable) "FREE spin!" else "50c bonus",
+                                text = "Lucky Wheel",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (freeSpinAvailable) "FREE SPIN ready" else "50c bonus spin",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (freeSpinAvailable) EmeraldTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (freeSpinAvailable) EmeraldTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
                 }
+
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -164,28 +187,46 @@ fun HomeScreen(
                         .clickable { onOpenStickerAlbum() }
                         .testTag("open_stickers_card"),
                     shape = RoundedCornerShape(20.dp),
-                    color = AccentVioletContainer
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, GoldTrim),
+                    shadowElevation = 2.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(AccentViolet.copy(alpha = 0.18f)),
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(AccentVioletContainer, MarigoldContainer)
+                                    )
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(22.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MarigoldSecondary,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("3D Stickers", style = MaterialTheme.typography.titleSmall, maxLines = 1, color = InkOnLight)
                             Text(
-                                text = "${player.unlockedStickers.size}/${GamificationCatalog.stickers.size} owned",
+                                text = "3D Stickers",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Collect & Complete",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AccentViolet
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -193,72 +234,280 @@ fun HomeScreen(
             }
         }
 
-        // Hero Banner Card
+        // 3b. Coin Shop & Active Boosters Bar
         item {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onOpenCoinShop() }
+                    .testTag("home_coin_shop_card"),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.3.dp, GoldTrimSoft),
+                shadowElevation = 1.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        color = MarigoldContainer
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Storefront,
+                                contentDescription = "Coin Shop",
+                                tint = MarigoldSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Coin Shop & Boosters",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Hints: ${inventory.hintTokens} • +20s: ${inventory.timeBoosts} • 2×: ${inventory.doubleRewardRounds} • Freeze: ${inventory.streakFreezes}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = CobaltPrimary
+                    ) {
+                        Text(
+                            text = "SHOP",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Cobalt + Gold-Trimmed Campaign Card with Curved Nature Artwork
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(164.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .clickable { onLaunchGame(dailyGame) }
                     .testTag("hero_daily_card"),
-                shape = RoundedCornerShape(26.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                shape = RoundedCornerShape(24.dp),
+                color = CobaltPrimary,
+                border = BorderStroke(2.dp, GoldTrim),
+                shadowElevation = 5.dp
             ) {
-                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Right-side kingdom artwork masked cleanly under a cobalt curve
                     AsyncImage(
-                        model = R.drawable.img_word_hero,
-                        contentDescription = "WordVerse daily challenge banner",
-                        placeholder = heroPreview,
-                        error = heroPreview,
+                        model = R.drawable.img_kingdom_banner,
+                        contentDescription = "WordVerse 900-stage campaign artwork",
+                        placeholder = kingdomPreview,
+                        error = kingdomPreview,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(Color(0xE0111B4F), Color(0x55111B4F), Color.Transparent)
-                                )
-                            )
+                            .fillMaxHeight()
+                            .fillMaxWidth(0.56f)
+                            .align(Alignment.CenterEnd)
                     )
+                    // Smooth curved cobalt wave dividing artwork from left text
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val wave = Path().apply {
+                            moveTo(0f, 0f)
+                            lineTo(w * 0.56f, 0f)
+                            cubicTo(
+                                w * 0.68f, h * 0.34f,
+                                w * 0.38f, h * 0.66f,
+                                w * 0.52f, h
+                            )
+                            lineTo(0f, h)
+                            close()
+                        }
+                        drawPath(wave, color = CobaltPrimary)
+                        val strokePath = Path().apply {
+                            moveTo(w * 0.56f, 0f)
+                            cubicTo(
+                                w * 0.68f, h * 0.34f,
+                                w * 0.38f, h * 0.66f,
+                                w * 0.52f, h
+                            )
+                        }
+                        drawPath(strokePath, color = GoldTrim.copy(alpha = 0.7f), style = Stroke(width = 5f))
+                    }
+
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(20.dp)
-                            .fillMaxWidth(0.68f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                            .fillMaxWidth(0.56f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Surface(shape = RoundedCornerShape(50), color = MarigoldBright) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "DAILY CHALLENGE #${dailyGame.number}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF181C2E),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = "Campaign",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = " | 900",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(alpha = 0.9f)
                             )
                         }
                         Text(
-                            text = dailyGame.title,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White,
-                            maxLines = 2
-                        )
-                        Text(
-                            text = dailyGame.description,
+                            text = "Stage $nextStageDisplay: ${dailyGame.title}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f),
-                            maxLines = 2,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "$totalStarsEarned★ ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
+                            repeat(3) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = MarigoldBright,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Surface(shape = RoundedCornerShape(12.dp), color = Color.White) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White,
+                            border = BorderStroke(1.5.dp, GoldTrim),
+                            shadowElevation = 3.dp
+                        ) {
+                            Text(
+                                text = "PLAY NOW",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InkOnLight,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Sculpted 3D Sticker Collection Shelf
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "STICKER COLLECTION",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = 1.1.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenStickerAlbum() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                val shelfItems = listOf(
+                    Triple("sticker_owl", R.drawable.sticker_3d_owl, "smart"),
+                    Triple("sticker_flame", R.drawable.sticker_3d_flame, "streak"),
+                    Triple("sticker_rocket", R.drawable.sticker_3d_rocket, "fast"),
+                    Triple("sticker_chest", R.drawable.sticker_3d_chest, "rewards"),
+                    Triple("sticker_crown", R.drawable.sticker_3d_crown, "champion")
+                )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // Sculpted cream wooden shelf bar behind sticker bases
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .align(Alignment.BottomCenter)
+                            .shadow(4.dp, RoundedCornerShape(8.dp)),
+                        shape = RoundedCornerShape(8.dp),
+                        color = ShelfSurface,
+                        border = BorderStroke(1.dp, ShelfEdge)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(ShelfEdge.copy(alpha = 0.7f))
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        shelfItems.forEach { (id, drawable, caption) ->
+                            val owned = id in player.unlockedStickers
+                            val previewPainter = if (LocalInspectionMode.current) painterResource(drawable) else null
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenStickerAlbum() },
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = CobaltPrimary, modifier = Modifier.size(16.dp))
-                                Text("Play Now", style = MaterialTheme.typography.labelMedium, color = CobaltPrimary)
+                                Surface(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .graphicsLayer { alpha = if (owned) 1f else 0.42f },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color.White,
+                                    shadowElevation = if (owned) 6.dp else 1.dp,
+                                    border = BorderStroke(2.dp, Color.White)
+                                ) {
+                                    AsyncImage(
+                                        model = drawable,
+                                        contentDescription = caption,
+                                        placeholder = previewPainter,
+                                        error = previewPainter,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = caption,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (owned) InkOnLight else InkMuted.copy(alpha = 0.65f),
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
                             }
                         }
                     }
@@ -266,10 +515,27 @@ fun HomeScreen(
             }
         }
 
-        // Difficulty Selector Row
+        // 6. Gold-Trimmed Daily Quests Card
+        item {
+            InteractiveQuestsCard(
+                player = player,
+                totalStagesCleared = totalStagesCleared,
+                onClaimQuest = onClaimQuest
+            )
+        }
+
+        // 6b. Animated 3D Achievements Trophy Hall Card
+        item {
+            HomeAchievementsBannerCard(
+                player = player,
+                onOpenTrophyHall = onOpenTrophyHall
+            )
+        }
+
+        // 7. Play Level Selector
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Play Level", style = MaterialTheme.typography.titleMedium)
+                Text("Play Level", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Difficulty.entries.forEach { diff ->
                         val selected = player.preferredDifficulty == diff
@@ -284,118 +550,14 @@ fun HomeScreen(
             }
         }
 
-        // 900-Stage Campaign Progress Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("campaign_progress_card"),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "900-Stage Campaign",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "$totalStagesCleared/${GameCatalog.TOTAL_STAGES} Stages • 3 Levels (2,700 Challenges)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MarigoldContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, tint = MarigoldSecondary, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = "$totalStarsEarned/${GameCatalog.MAX_TOTAL_STARS}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InkOnLight
-                                )
-                            }
-                        }
-                    }
-                    LinearProgressIndicator(
-                        progress = { (totalStagesCleared.toFloat() / GameCatalog.TOTAL_STAGES).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = CobaltPrimary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                }
-            }
-        }
-
-        // Interactive 3D Stickers Shelf (drag to tilt & tap to bounce!)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("3D Sticker Shelf", style = MaterialTheme.typography.titleLarge)
-                    TextButton(
-                        onClick = onOpenStickerAlbum,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("Open Album (${player.unlockedStickers.size}/${GamificationCatalog.stickers.size})")
-                    }
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
-                ) {
-                    items(GamificationCatalog.stickers.take(5), key = { it.id }) { sticker ->
-                        Interactive3DStickerCard(
-                            sticker = sticker,
-                            unlocked = sticker.id in player.unlockedStickers,
-                            size = 112.dp,
-                            showLabel = true,
-                            onTap = onOpenStickerAlbum
-                        )
-                    }
-                }
-            }
-        }
-
-        // Interactive Daily Quests
-        item {
-            InteractiveQuestsCard(
-                player = player,
-                totalStagesCleared = totalStagesCleared,
-                onClaimQuest = onClaimQuest
-            )
-        }
-
-        // Dual Spotlight Row: Daily Reward + AI Word Master
+        // 8. Daily Gift + AI Word Master Spotlight Row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Daily Reward Card
-                val dailyPulse = rememberPulseScale(enabled = !dailyClaimed, minScale = 0.99f, maxScale = 1.025f)
-                Card(
+                val dailyPulse = rememberPulseScale(enabled = !dailyClaimed, minScale = 0.99f, maxScale = 1.02f)
+                Surface(
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer {
@@ -406,7 +568,8 @@ fun HomeScreen(
                         .clickable { onClaimDaily() }
                         .testTag("claim_daily_reward_card"),
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, if (dailyClaimed) GoldTrimSoft else GoldTrim)
                 ) {
                     Column {
                         AsyncImage(
@@ -424,25 +587,24 @@ fun HomeScreen(
                                 color = if (dailyClaimed) EmeraldTertiary else MarigoldSecondary
                             )
                             Text(
-                                text = if (dailyClaimed) "Streak: ${player.streakDays}d" else "Tap for coins +100 pts",
+                                text = if (dailyClaimed) "Streak: ${player.streakDays}d" else "Coins + 100 pts",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
-                // AI Word Master Spotlight
-                Card(
+                Surface(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(22.dp))
                         .clickable { onLaunchGame(aiMaster) }
                         .testTag("ai_master_card"),
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, GoldTrimSoft)
                 ) {
                     Column {
                         AsyncImage(
@@ -460,11 +622,10 @@ fun HomeScreen(
                                 color = CobaltPrimary
                             )
                             Text(
-                                text = "Live Gemini word duel",
+                                text = if (isSignedIn) "Live Gemini duel" else "Sign in for AI",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
                     }
@@ -472,41 +633,49 @@ fun HomeScreen(
             }
         }
 
-        // 8 Category Quick Launchers
+        // 9. Explore 8 Categories
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Explore 8 Collections (90 Games)", style = MaterialTheme.typography.titleLarge)
+                Text("Explore 8 Collections", style = MaterialTheme.typography.titleLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(GameCategory.entries) { category ->
                         val count = GameCatalog.byCategory(category).size
+                        val stickerRes = when (category) {
+                            GameCategory.CLASSIC -> R.drawable.game_3d_classic
+                            GameCategory.BRAIN -> R.drawable.game_3d_brain
+                            GameCategory.SPEED -> R.drawable.game_3d_speed
+                            GameCategory.VOCAB -> R.drawable.game_3d_vocab
+                            GameCategory.CREATIVE -> R.drawable.game_3d_creative
+                            GameCategory.MULTIPLAYER -> R.drawable.game_3d_arena
+                            GameCategory.ADVANCED -> R.drawable.game_3d_ai
+                            GameCategory.BONUS -> R.drawable.game_3d_bonus
+                        }
+                        val catPreview = if (LocalInspectionMode.current) painterResource(stickerRes) else null
                         Surface(
                             modifier = Modifier
-                                .width(138.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .width(126.dp)
+                                .clip(RoundedCornerShape(20.dp))
                                 .clickable { onOpenCategory(category) },
-                            shape = RoundedCornerShape(18.dp),
-                            color = category.container
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.2.dp, category.accent.copy(alpha = 0.28f)),
+                            shadowElevation = 2.dp
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(category.accent.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(category.icon, contentDescription = null, tint = category.accent, modifier = Modifier.size(20.dp))
-                                }
-                                Text(
-                                    text = category.shortTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = InkOnLight
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                AsyncImage(
+                                    model = stickerRes,
+                                    contentDescription = "${category.shortTitle} 3D icon",
+                                    placeholder = catPreview,
+                                    error = catPreview,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp))
                                 )
-                                Text(
-                                    text = "$count games",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = category.accent
-                                )
+                                Text(category.shortTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkOnLight)
+                                Text("$count games", style = MaterialTheme.typography.labelSmall, color = category.accent)
                             }
                         }
                     }
@@ -514,112 +683,108 @@ fun HomeScreen(
             }
         }
 
-        // Word Kingdom Adventure Banner
+        // Quick Word Story shortcut
         item {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable { onLaunchGame(wordKingdom) },
-                shape = RoundedCornerShape(24.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { onLaunchGame(wordStory) },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, GoldTrimSoft)
             ) {
-                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                    AsyncImage(
-                        model = R.drawable.img_kingdom_banner,
-                        contentDescription = "Word Kingdom floating island castle",
-                        placeholder = kingdomPreview,
-                        error = kingdomPreview,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC101830))))
-                    )
-                    Row(
-                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MarigoldContainer),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Word Kingdom & Adventure", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                            Text("Conquer quests, mysteries & Word Story AI", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
-                        }
-                        FilledTonalButton(
-                            onClick = { onLaunchGame(wordStory) },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Word Story")
-                        }
+                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MarigoldSecondary)
                     }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Word Story Lab", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Create a story from random words", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Rounded.PlayCircleFilled, contentDescription = "Play Word Story", tint = CobaltPrimary, modifier = Modifier.size(32.dp))
                 }
             }
         }
 
-        // Popular Quick Plays
-        item {
-            Text("Quick Launch Favorites", style = MaterialTheme.typography.titleLarge)
-        }
-        val favorites = listOf(11, 1, 3, 18, 5, 21, 71, 45).map { GameCatalog.byNumber(it) }
-        items(favorites.chunked(2)) { pair ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { game ->
-                    val best = progressMap[game.number]?.bestScore ?: 0
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { onLaunchGame(game) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(game.category.container),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(game.icon, contentDescription = null, tint = game.category.accent, modifier = Modifier.size(20.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(game.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    text = if (best > 0) "Best: $best" else game.modeTag,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 }
 
 @Composable
-private fun StatPill(
+private fun TopMetricPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    tint: Color,
-    bg: Color
+    value: String,
+    caption: String,
+    iconTint: Color,
+    bg: Color,
+    onClick: (() -> Unit)? = null,
+    testTag: String? = null
 ) {
-    Surface(shape = RoundedCornerShape(50), color = bg) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    val clickMod = if (onClick != null) {
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .let { if (testTag != null) it.testTag(testTag) else it }
+    } else Modifier
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = clickMod
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = bg,
+            border = BorderStroke(1.dp, GoldTrimSoft)
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-            Text(label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = InkOnLight)
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(icon, contentDescription = caption, tint = iconTint, modifier = Modifier.size(16.dp))
+                Text(
+                    text = value,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InkOnLight
+                )
+            }
         }
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            color = if (onClick != null) CobaltPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (onClick != null) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun MiniWheelBadge(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val d = size.minDimension
+        val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
+        val arcSize = Size(d, d)
+        val colors = listOf(CobaltPrimary, MarigoldBright, Color.White, CobaltPrimary, MarigoldBright, Color.White, CobaltPrimary, MarigoldBright)
+        val sweep = 360f / colors.size
+        colors.forEachIndexed { idx, col ->
+            drawArc(col, idx * sweep, sweep, true, topLeft, arcSize)
+            drawArc(Color.White, idx * sweep, sweep, true, topLeft, arcSize, style = Stroke(2f))
+        }
+        drawCircle(WheelRimGold, radius = d / 2f, style = Stroke(5f))
+        drawCircle(Color.White, radius = d * 0.16f)
     }
 }

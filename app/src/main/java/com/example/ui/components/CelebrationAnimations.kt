@@ -47,6 +47,9 @@ import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
+val LocalAnimationsEnabled = compositionLocalOf { true }
+val LocalHelpfulHintsEnabled = compositionLocalOf { true }
+
 /**
  * Rotating golden sunburst ray backdrop used behind victor trophies,
  * crowns, and level-up celebrations.
@@ -58,25 +61,33 @@ fun GoldenSunburstBackdrop(
     glowColor: Color = MarigoldBright.copy(alpha = 0.30f),
     rayCount: Int = 14
 ) {
-    val infinite = rememberInfiniteTransition(label = "sunburst")
-    val angle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sunburstAngle"
-    )
-    val pulse by infinite.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sunburstPulse"
-    )
+    val animationsOn = LocalAnimationsEnabled.current
+    val angle: Float
+    val pulse: Float
+    if (animationsOn) {
+        val infinite = rememberInfiniteTransition(label = "sunburst")
+        angle = infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sunburstAngle"
+        ).value
+        pulse = infinite.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sunburstPulse"
+        ).value
+    } else {
+        angle = 0f
+        pulse = 1f
+    }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val center = Offset(size.width / 2f, size.height * 0.38f)
@@ -252,6 +263,7 @@ fun StageTransitionOverlay(
     accentColor: Color = CobaltPrimary,
     modifier: Modifier = Modifier
 ) {
+    if (!LocalAnimationsEnabled.current) return
     val progress = remember { Animatable(0f) }
     LaunchedEffect(visible, headline) {
         if (visible) {
@@ -485,7 +497,7 @@ fun rememberPulseScale(
     maxScale: Float = 1.02f,
     durationMs: Int = 1100
 ): Float {
-    if (!enabled) return 1f
+    if (!enabled || !LocalAnimationsEnabled.current) return 1f
     val infinite = rememberInfiniteTransition(label = "pulseScale")
     val scale by infinite.animateFloat(
         initialValue = minScale,

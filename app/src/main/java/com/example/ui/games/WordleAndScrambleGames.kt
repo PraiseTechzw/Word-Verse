@@ -1,24 +1,40 @@
 package com.example.ui.games
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -27,11 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.games.Difficulty
 import com.example.games.WordBank
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.TileAbsent
-import com.example.ui.theme.TileCorrect
-import com.example.ui.theme.TilePresent
+import com.example.ui.theme.*
 import com.example.util.SoundFeedback
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 private enum class TileMark { NONE, ABSENT, PRESENT, CORRECT }
@@ -64,18 +79,23 @@ fun WordleGameScreen(
     onExposeHintContext: (String) -> Unit
 ) {
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val pool = if (difficulty == Difficulty.EXPERT) WordBank.wordle6Words else WordBank.wordle5Words
     val target = remember(seed, difficulty) { pool[seed % pool.size].uppercase() }
     val wordLen = target.length
     val maxAttempts = 6
 
     LaunchedEffect(target) {
-        onExposeHintContext("Target is a $wordLen-letter English word starting with '${target.first()}' and containing '${target.last()}' as its last letter (word: $target).")
+        onExposeHintContext("Target is a $wordLen-letter English word starting with '${target.first()}' and ending with '${target.last()}' (word: $target).")
     }
 
     var guesses by remember(target) { mutableStateOf(listOf<String>()) }
     var currentInput by remember(target) { mutableStateOf("") }
-    var statusMsg by remember(target) { mutableStateOf("Guess the $wordLen-letter secret word!") }
+    var statusMsg by remember(target) { mutableStateOf("Guess the $wordLen-letter secret word") }
+    var bannerTone by remember(target) { mutableStateOf(GameBannerTone.IDLE) }
+    var bannerKey by remember(target) { mutableIntStateOf(0) }
+    var popCol by remember(target) { mutableIntStateOf(-1) }
+    val activeRowShake = remember { Animatable(0f) }
 
     val letterStates = remember(guesses, target) {
         val map = mutableMapOf<Char, TileMark>()
@@ -90,171 +110,328 @@ fun WordleGameScreen(
         map
     }
 
+    fun shakeActiveRow() {
+        scope.launch {
+            activeRowShake.snapTo(0f)
+            listOf(-14f, 14f, -10f, 10f, -4f, 0f).forEach { activeRowShake.animateTo(it, tween(42)) }
+        }
+    }
+
     fun submitGuess() {
         if (currentInput.length != wordLen) {
             SoundFeedback.wrong(view)
             statusMsg = "Enter $wordLen letters first!"
+            bannerTone = GameBannerTone.ERROR
+            bannerKey += 1
+            shakeActiveRow()
             return
         }
         val nextGuesses = guesses + currentInput
         guesses = nextGuesses
         val guessed = currentInput
         currentInput = ""
+        popCol = -1
         if (guessed == target) {
-            val score = (maxAttempts - nextGuesses.size + 1) * 40 + 60
-            onFinish(score, true, "Solved $target in ${nextGuesses.size}/$maxAttempts tries!")
+            SoundFeedback.correct(view)
+            statusMsg = "Brilliant! $target!"
+            bannerTone = GameBannerTone.SUCCESS
+            bannerKey += 1
+            scope.launch {
+                delay(520L)
+                val score = (maxAttempts - nextGuesses.size + 1) * 40 + 60
+                onFinish(score, true, "Solved $target in ${nextGuesses.size}/$maxAttempts tries!")
+            }
         } else if (nextGuesses.size >= maxAttempts) {
-            onFinish(20, false, "The secret word was $target.")
+            SoundFeedback.wrong(view)
+            statusMsg = "Word was $target"
+            bannerTone = GameBannerTone.ERROR
+            bannerKey += 1
+            scope.launch {
+                delay(650L)
+                onFinish(20, false, "The secret word was $target.")
+            }
         } else {
             SoundFeedback.tap(view)
             statusMsg = "${maxAttempts - nextGuesses.size} tries left"
+            bannerTone = GameBannerTone.IDLE
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Text(
-            text = statusMsg,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
+        val isCompact = maxWidth < 360.dp
+        val contentMaxW = maxWidth.coerceAtMost(520.dp)
+        val boardGap = if (isCompact) 5.dp else 7.dp
+        val boardAvail = (contentMaxW - 36.dp - boardGap * (wordLen - 1))
+        val tileSize = (boardAvail / wordLen).coerceIn(38.dp, 54.dp)
+        val tileFont = if (tileSize < 44.dp) 18.sp else 22.sp
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (row in 0 until maxAttempts) {
-                val submittedWord = guesses.getOrNull(row)
-                val marks = submittedWord?.let { evaluateWordleGuess(it, target) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (col in 0 until wordLen) {
-                        val charText = when {
-                            submittedWord != null -> submittedWord[col].toString()
-                            row == guesses.size -> currentInput.getOrNull(col)?.toString().orEmpty()
-                            else -> ""
-                        }
-                        val mark = marks?.getOrNull(col) ?: TileMark.NONE
-                        val bgColor by animateColorAsState(
-                            when (mark) {
-                                TileMark.CORRECT -> TileCorrect
-                                TileMark.PRESENT -> TilePresent
-                                TileMark.ABSENT -> TileAbsent
-                                TileMark.NONE -> MaterialTheme.colorScheme.surface
-                            },
-                            label = "tileBg"
-                        )
-                        val borderColor = if (mark == TileMark.NONE && charText.isNotEmpty())
-                            MaterialTheme.colorScheme.primary
-                        else if (mark == TileMark.NONE) MaterialTheme.colorScheme.outlineVariant
-                        else Color.Transparent
-                        Surface(
-                            modifier = Modifier.size(if (wordLen == 6) 48.dp else 54.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = bgColor,
-                            border = BorderStroke(if (mark == TileMark.NONE) 1.5.dp else 0.dp, borderColor)
+        Column(
+            modifier = Modifier
+                .width(contentMaxW)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Compact legend + tries dots
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LegendDot(TileCorrect, "Exact")
+                    LegendDot(TilePresent, "Close")
+                    LegendDot(TileAbsent, "Miss")
+                }
+                LivesDotRow(
+                    livesLeft = (maxAttempts - guesses.size).coerceAtLeast(0),
+                    maxLives = maxAttempts,
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    dotSize = 9.dp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AnimatedGameStatusBanner(
+                text = statusMsg,
+                tone = bannerTone,
+                pulseKey = bannerKey
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Elevated game board container
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(if (isCompact) 10.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(boardGap)
+                ) {
+                    for (row in 0 until maxAttempts) {
+                        val submittedWord = guesses.getOrNull(row)
+                        val marks = submittedWord?.let { evaluateWordleGuess(it, target) }
+                        val isActiveRow = row == guesses.size
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(boardGap),
+                            modifier = if (isActiveRow) {
+                                Modifier.graphicsLayer { translationX = activeRowShake.value }
+                            } else Modifier
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = charText,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 22.sp,
-                                    color = if (mark == TileMark.NONE) MaterialTheme.colorScheme.onSurface else Color.White
+                            for (col in 0 until wordLen) {
+                                val charText = when {
+                                    submittedWord != null -> submittedWord[col].toString()
+                                    isActiveRow -> currentInput.getOrNull(col)?.toString().orEmpty()
+                                    else -> ""
+                                }
+                                val mark = marks?.getOrNull(col) ?: TileMark.NONE
+                                WordleFlipTile(
+                                    charText = charText,
+                                    mark = mark,
+                                    colIndex = col,
+                                    popNow = isActiveRow && col == popCol && charText.isNotEmpty(),
+                                    tileSize = tileSize,
+                                    fontSize = tileFont
                                 )
                             }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(if (isCompact) 14.dp else 18.dp))
 
-        val keyboardRows = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            keyboardRows.forEachIndexed { idx, rowLetters ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (idx == 2) {
-                        Surface(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .height(48.dp)
-                                .widthIn(min = 52.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { submitGuess() }
-                                .testTag("wordle_enter_key"),
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Submit guess", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+            // Beveled 3D tactile keyboard
+            val keyboardRows = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+            val keyGap = if (isCompact) 3.dp else 4.dp
+            val keyFont = if (isCompact) 12.sp else 14.sp
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                keyboardRows.forEachIndexed { idx, rowLetters ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(keyGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (idx == 1) Spacer(modifier = Modifier.weight(0.5f))
+                        if (idx == 2) {
+                            TactileKeySurface(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                lipColor = CobaltPrimaryDark,
+                                shape = RoundedCornerShape(10.dp),
+                                onClick = { submitGuess() },
+                                modifier = Modifier
+                                    .weight(1.45f)
+                                    .height(48.dp)
+                                    .testTag("wordle_enter_key")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Submit guess",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
-                    }
-                    rowLetters.forEach { ch ->
-                        val mark = letterStates[ch] ?: TileMark.NONE
-                        val keyBg = when (mark) {
-                            TileMark.CORRECT -> TileCorrect
-                            TileMark.PRESENT -> TilePresent
-                            TileMark.ABSENT -> TileAbsent.copy(alpha = 0.7f)
-                            TileMark.NONE -> MaterialTheme.colorScheme.surfaceVariant
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .widthIn(min = 31.dp)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(keyBg)
-                                .clickable {
+                        rowLetters.forEach { ch ->
+                            val mark = letterStates[ch] ?: TileMark.NONE
+                            val keyBg by animateColorAsState(
+                                when (mark) {
+                                    TileMark.CORRECT -> TileCorrect
+                                    TileMark.PRESENT -> TilePresent
+                                    TileMark.ABSENT -> TileAbsent.copy(alpha = 0.72f)
+                                    TileMark.NONE -> MaterialTheme.colorScheme.surface
+                                },
+                                label = "wKeyBg"
+                            )
+                            val lipColor = when (mark) {
+                                TileMark.CORRECT -> Color(0xFF047857)
+                                TileMark.PRESENT -> Color(0xFFB45309)
+                                TileMark.ABSENT -> Color(0xFF4B5563)
+                                TileMark.NONE -> MaterialTheme.colorScheme.outlineVariant
+                            }
+                            TactileKeySurface(
+                                containerColor = keyBg,
+                                lipColor = lipColor,
+                                shape = RoundedCornerShape(8.dp),
+                                border = if (mark == TileMark.NONE) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)) else null,
+                                onClick = {
                                     if (currentInput.length < wordLen) {
                                         SoundFeedback.tap(view)
+                                        popCol = currentInput.length
                                         currentInput += ch
                                     }
                                 },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = ch.toString(),
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = if (mark == TileMark.NONE) MaterialTheme.colorScheme.onSurface else Color.White
-                            )
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text(
+                                    text = ch.toString(),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = keyFont,
+                                    maxLines = 1,
+                                    color = if (mark == TileMark.NONE) MaterialTheme.colorScheme.onSurface else Color.White
+                                )
+                            }
                         }
-                    }
-                    if (idx == 2) {
-                        Surface(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .height(48.dp)
-                                .widthIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
+                        if (idx == 1) Spacer(modifier = Modifier.weight(0.5f))
+                        if (idx == 2) {
+                            TactileKeySurface(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                lipColor = MaterialTheme.colorScheme.outlineVariant,
+                                shape = RoundedCornerShape(10.dp),
+                                onClick = {
                                     if (currentInput.isNotEmpty()) {
                                         SoundFeedback.tap(view)
                                         currentInput = currentInput.dropLast(1)
+                                        popCol = -1
                                     }
-                                }
-                                .testTag("wordle_backspace_key"),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete letter", modifier = Modifier.size(20.dp))
+                                },
+                                modifier = Modifier
+                                    .weight(1.45f)
+                                    .height(48.dp)
+                                    .testTag("wordle_backspace_key")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Backspace,
+                                    contentDescription = "Delete letter",
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(14.dp))
         }
-        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(color))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun WordleFlipTile(
+    charText: String,
+    mark: TileMark,
+    colIndex: Int,
+    popNow: Boolean,
+    tileSize: androidx.compose.ui.unit.Dp,
+    fontSize: androidx.compose.ui.unit.TextUnit
+) {
+    val flipAnim = remember(mark) { Animatable(if (mark != TileMark.NONE) 0f else 180f) }
+    var revealed by remember(mark) { mutableStateOf(mark == TileMark.NONE) }
+    LaunchedEffect(mark) {
+        if (mark != TileMark.NONE) {
+            delay(colIndex * 85L)
+            flipAnim.animateTo(90f, tween(130))
+            revealed = true
+            flipAnim.animateTo(0f, tween(160))
+        }
+    }
+    val typeScale by animateFloatAsState(
+        targetValue = if (popNow) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 520f),
+        label = "typePop"
+    )
+    val bg = if (revealed) {
+        when (mark) {
+            TileMark.CORRECT -> TileCorrect
+            TileMark.PRESENT -> TilePresent
+            TileMark.ABSENT -> TileAbsent
+            TileMark.NONE -> MaterialTheme.colorScheme.surface
+        }
+    } else MaterialTheme.colorScheme.surface
+
+    val borderCol = when {
+        revealed && mark != TileMark.NONE -> Color.Transparent
+        charText.isNotEmpty() -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+
+    Surface(
+        modifier = Modifier
+            .size(tileSize)
+            .graphicsLayer {
+                rotationX = if (mark != TileMark.NONE) flipAnim.value else 0f
+                scaleX = typeScale
+                scaleY = typeScale
+                cameraDistance = 12f * density
+            },
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        border = BorderStroke(if (revealed && mark != TileMark.NONE) 0.dp else 1.8.dp, borderCol)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = charText,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = fontSize,
+                color = if (revealed && mark != TileMark.NONE) Color.White else MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
@@ -267,12 +444,13 @@ fun ScrambleGameScreen(
     onExposeHintContext: (String) -> Unit
 ) {
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val pool = remember(difficulty, seed) {
         val list = WordBank.scramblePool[difficulty] ?: WordBank.scramblePool.getValue(Difficulty.BEGINNER)
         list.shuffled(Random(seed)).take(3)
     }
-    var roundIndex by remember(seed, difficulty) { mutableStateOf(0) }
-    var totalRawScore by remember(seed, difficulty) { mutableStateOf(0) }
+    var roundIndex by remember(seed, difficulty) { mutableIntStateOf(0) }
+    var totalRawScore by remember(seed, difficulty) { mutableIntStateOf(0) }
 
     val (targetWord, clue) = pool[roundIndex]
     var shuffledIndices by remember(roundIndex, targetWord) {
@@ -284,7 +462,11 @@ fun ScrambleGameScreen(
         mutableStateOf(s)
     }
     var pickedIndices by remember(roundIndex, targetWord) { mutableStateOf(listOf<Int>()) }
-    var feedback by remember(roundIndex, targetWord) { mutableStateOf("") }
+    var statusText by remember(roundIndex, targetWord) { mutableStateOf("Tap or swipe tiles in order") }
+    var bannerTone by remember(roundIndex, targetWord) { mutableStateOf(GameBannerTone.IDLE) }
+    var bannerKey by remember(roundIndex, targetWord) { mutableIntStateOf(0) }
+    var burstLabel by remember(roundIndex, targetWord) { mutableStateOf("") }
+    var burstKey by remember(roundIndex, targetWord) { mutableIntStateOf(0) }
 
     LaunchedEffect(targetWord, clue) {
         onExposeHintContext("Scrambled word clue: $clue. Word length is ${targetWord.length}, starts with '${targetWord.first()}'.")
@@ -292,173 +474,339 @@ fun ScrambleGameScreen(
 
     val currentWord = pickedIndices.map { targetWord[it] }.joinToString("")
 
+    fun revealHintLetter() {
+        val nextPos = pickedIndices.size
+        if (nextPos >= targetWord.length) return
+        val neededChar = targetWord[nextPos]
+        val origIdx = targetWord.indices.firstOrNull { it !in pickedIndices && targetWord[it] == neededChar } ?: return
+        SoundFeedback.tap(view)
+        pickedIndices = pickedIndices + origIdx
+        statusText = "Placed '$neededChar' in slot #${nextPos + 1}"
+        bannerTone = GameBannerTone.WARNING
+        bannerKey += 1
+    }
+
     fun checkAnswer() {
         if (currentWord == targetWord) {
             val pts = 60 + targetWord.length * 8
             totalRawScore += pts
             onScoreDelta(pts)
-            feedback = "Spot on!"
-            if (roundIndex + 1 >= pool.size) {
-                onFinish(totalRawScore, true, "Unscrambled all ${pool.size} words!")
-            } else {
-                SoundFeedback.correct(view)
-                roundIndex += 1
+            statusText = "+$pts  $targetWord!"
+            bannerTone = GameBannerTone.SUCCESS
+            bannerKey += 1
+            burstLabel = "+$pts"
+            burstKey += 1
+            SoundFeedback.correct(view)
+            scope.launch {
+                delay(520L)
+                if (roundIndex + 1 >= pool.size) {
+                    onFinish(totalRawScore, true, "Unscrambled all ${pool.size} words!")
+                } else {
+                    roundIndex += 1
+                }
             }
         } else {
             SoundFeedback.wrong(view)
-            feedback = "Not quite — rearrange and try again!"
+            statusText = "Not quite — rearrange and try again!"
+            bannerTone = GameBannerTone.ERROR
+            bannerKey += 1
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.primaryContainer
+        val contentMaxW = maxWidth.coerceAtMost(540.dp)
+        val isCompact = maxWidth < 360.dp
+        val slotGap = 5.dp
+        val slotSize = ((contentMaxW - 36.dp - slotGap * (targetWord.length - 1)) / targetWord.length.coerceAtLeast(1))
+            .coerceIn(30.dp, 48.dp)
+        val slotFont = if (slotSize < 34.dp) 15.sp else 19.sp
+        val letterTileSize = if (isCompact) 44.dp else 52.dp
+
+        Column(
+            modifier = Modifier
+                .width(contentMaxW)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (isCompact) 12.dp else 18.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Round ${roundIndex + 1} of ${pool.size}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            GameProgressStrip(
+                leadingLabel = "Round ${roundIndex + 1} of ${pool.size}",
+                progressCurrent = roundIndex + 1,
+                progressTotal = pool.size,
+                accentColor = MaterialTheme.colorScheme.primary
             )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Gold-trimmed Clue Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 3.dp,
+                border = BorderStroke(1.5.dp, GoldTrim.copy(alpha = 0.7f))
             ) {
-                Text("CLUE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = clue,
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Answer slots
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(vertical = 8.dp)
-        ) {
-            for (i in targetWord.indices) {
-                val pickedIdx = pickedIndices.getOrNull(i)
-                val ch = pickedIdx?.let { targetWord[it].toString() }.orEmpty()
-                Surface(
-                    modifier = Modifier
-                        .size(if (targetWord.length > 7) 36.dp else 46.dp)
-                        .clickable(enabled = pickedIdx != null) {
-                            pickedIndices = pickedIndices.filterIndexed { idx, _ -> idx != i }
-                        },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (ch.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.5.dp, if (ch.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                Column(
+                    modifier = Modifier.padding(if (isCompact) 16.dp else 20.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = MarigoldContainer) {
+                        Text(
+                            "CLUE • ${targetWord.length} LETTERS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = OnMarigoldContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = clue,
+                        style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedGameStatusBanner(text = statusText, tone = bannerTone, pulseKey = bannerKey)
+                FloatingScoreBurst(label = burstLabel, burstKey = burstKey)
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Responsive answer slots
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(slotGap, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            ) {
+                for (i in targetWord.indices) {
+                    val pickedIdx = pickedIndices.getOrNull(i)
+                    val ch = pickedIdx?.let { targetWord[it].toString() }.orEmpty()
+                    val slotScale by animateFloatAsState(
+                        targetValue = if (ch.isNotEmpty()) 1f else 0.94f,
+                        animationSpec = spring(dampingRatio = 0.5f, stiffness = 460f),
+                        label = "scrambleSlotScale"
+                    )
+                    TactileKeySurface(
+                        containerColor = if (ch.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        lipColor = if (ch.isNotEmpty()) CobaltPrimaryDark else MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        border = if (ch.isEmpty()) BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)) else null,
+                        enabled = pickedIdx != null,
+                        onClick = { pickedIndices = pickedIndices.filterIndexed { idx, _ -> idx != i } },
+                        modifier = Modifier.size(slotSize).scale(slotScale)
+                    ) {
                         Text(
                             text = ch,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            fontWeight = FontWeight.Black,
+                            fontSize = slotFont,
+                            color = Color.White
                         )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-        // Scrambled letter tiles
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            shuffledIndices.forEach { origIdx ->
-                val used = origIdx in pickedIndices
-                Surface(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = !used) {
-                            SoundFeedback.tap(view)
-                            pickedIndices = pickedIndices + origIdx
-                            feedback = ""
-                        },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (used) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface,
-                    shadowElevation = if (used) 0.dp else 3.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            // Scrambled letter tiles (tap or drag across tiles to build your word)
+            val tileBounds = remember(roundIndex, targetWord, shuffledIndices) {
+                mutableStateMapOf<Int, Rect>()
+            }
+            var dragPoint by remember(roundIndex, targetWord) { mutableStateOf<Offset?>(null) }
+            var dragChain by remember(roundIndex, targetWord) { mutableStateOf<List<Int>>(emptyList()) }
+            val lineColor = MaterialTheme.colorScheme.primary
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .pointerInput(shuffledIndices, targetWord) {
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                val hit = tileBounds.entries.firstOrNull { it.value.contains(start) }?.key
+                                    ?: return@detectDragGestures
+                                if (hit !in pickedIndices) {
+                                    pickedIndices = pickedIndices + hit
+                                    dragChain = listOf(hit)
+                                    dragPoint = start
+                                    statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                    bannerTone = GameBannerTone.ACTIVE
+                                    SoundFeedback.tap(view)
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                if (dragChain.isEmpty()) return@detectDragGestures
+                                change.consume()
+                                dragPoint = change.position
+                                val hit = tileBounds.entries.firstOrNull { it.value.contains(change.position) }?.key
+                                    ?: return@detectDragGestures
+                                if (hit !in pickedIndices) {
+                                    pickedIndices = pickedIndices + hit
+                                    dragChain = dragChain + hit
+                                    statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                    bannerTone = GameBannerTone.ACTIVE
+                                    SoundFeedback.tap(view)
+                                } else if (dragChain.size >= 2 && hit == dragChain[dragChain.size - 2]) {
+                                    val last = dragChain.last()
+                                    dragChain = dragChain.dropLast(1)
+                                    pickedIndices = pickedIndices - last
+                                    SoundFeedback.tap(view)
+                                }
+                            },
+                            onDragEnd = {
+                                dragPoint = null
+                                dragChain = emptyList()
+                                if (pickedIndices.size == targetWord.length) {
+                                    checkAnswer()
+                                }
+                            },
+                            onDragCancel = {
+                                dragPoint = null
+                                dragChain = emptyList()
+                            }
+                        )
+                    }
+            ) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = targetWord[origIdx].toString(),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = if (used) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f) else MaterialTheme.colorScheme.onSurface
+                    shuffledIndices.forEach { origIdx ->
+                        val used = origIdx in pickedIndices
+                        val inDrag = origIdx in dragChain
+                        val scale by animateFloatAsState(
+                            targetValue = if (inDrag) 1.12f else if (used) 0.9f else 1f,
+                            animationSpec = spring(dampingRatio = 0.5f, stiffness = 480f),
+                            label = "scrambleTileScale"
                         )
+                        TactileKeySurface(
+                            containerColor = when {
+                                inDrag -> MaterialTheme.colorScheme.primaryContainer
+                                used -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                else -> MaterialTheme.colorScheme.surface
+                            },
+                            lipColor = when {
+                                inDrag -> lineColor
+                                used -> Color.Transparent
+                                else -> GoldTrimSoft
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                if (inDrag) 2.dp else 1.2.dp,
+                                if (inDrag) lineColor else if (used) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            enabled = !used,
+                            onClick = {
+                                SoundFeedback.tap(view)
+                                pickedIndices = pickedIndices + origIdx
+                                statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                bannerTone = GameBannerTone.ACTIVE
+                            },
+                            modifier = Modifier
+                                .size(letterTileSize)
+                                .scale(scale)
+                                .onGloballyPositioned { coords ->
+                                    tileBounds[origIdx] = coords.boundsInParent()
+                                }
+                        ) {
+                            Text(
+                                text = targetWord[origIdx].toString(),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = if (isCompact) 19.sp else 22.sp,
+                                color = when {
+                                    inDrag -> lineColor
+                                    used -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    if (dragChain.size >= 2) {
+                        for (i in 0 until dragChain.lastIndex) {
+                            val a = tileBounds[dragChain[i]]?.center ?: continue
+                            val b = tileBounds[dragChain[i + 1]]?.center ?: continue
+                            drawLine(lineColor.copy(alpha = 0.45f), a, b, strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+                        }
+                    }
+                    val ptr = dragPoint
+                    if (dragChain.isNotEmpty() && ptr != null) {
+                        tileBounds[dragChain.last()]?.center?.let { lastCenter ->
+                            drawLine(lineColor.copy(alpha = 0.35f), lastCenter, ptr, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+                        }
                     }
                 }
             }
-        }
 
-        if (feedback.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = feedback,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
+            Spacer(modifier = Modifier.height(20.dp))
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { pickedIndices = emptyList(); feedback = "" },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-            ) {
-                Icon(Icons.Rounded.Clear, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Clear")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        pickedIndices = emptyList()
+                        statusText = "Tap or swipe tiles in order"
+                        bannerTone = GameBannerTone.IDLE
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Clear", maxLines = 1, fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = { revealHintLetter() },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Hint", maxLines = 1, fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = { SoundFeedback.tap(view); shuffledIndices = shuffledIndices.shuffled() },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Shuffle", maxLines = 1, fontSize = 13.sp)
+                }
             }
-            OutlinedButton(
-                onClick = { shuffledIndices = shuffledIndices.shuffled() },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = { checkAnswer() },
+                enabled = currentWord.length == targetWord.length,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("scramble_submit_button"),
+                shape = CircleShape
             ) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Shuffle")
+                Text("Check Word", fontWeight = FontWeight.Bold)
             }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = { checkAnswer() },
-            enabled = currentWord.length == targetWord.length,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .testTag("scramble_submit_button"),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text("Check Word")
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

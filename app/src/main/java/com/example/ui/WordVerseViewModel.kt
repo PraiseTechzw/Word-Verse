@@ -3,8 +3,12 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppPreferences
+import com.example.data.ExtraSettingsState
 import com.example.data.GameFinishSummary
+import com.example.data.PlayerInventoryState
 import com.example.data.PlayerProfileState
+import com.example.data.SpendFeedback
 import com.example.data.WordVerseRepository
 import com.example.data.local.LocalGameProgress
 import com.example.data.local.LocalMatchHistory
@@ -14,6 +18,8 @@ import com.example.firebase.WordAiRepository
 import com.example.games.DailyQuestDef
 import com.example.games.Difficulty
 import com.example.games.GameDefinition
+import com.example.games.ShopBundle
+import com.example.games.StickerItem
 import com.example.games.WheelSlice
 import com.example.util.SoundFeedback
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -32,8 +38,15 @@ class WordVerseViewModel(
     private val repository: WordVerseRepository,
     val aiRepository: WordAiRepository,
     private val signedInUserId: String?,
-    private val signedInDisplayName: String?
+    private val signedInDisplayName: String?,
+    private val appPreferences: AppPreferences? = null
 ) : ViewModel() {
+
+    val extraSettings: StateFlow<ExtraSettingsState> = appPreferences?.state
+        ?: MutableStateFlow(ExtraSettingsState())
+
+    val inventoryState: StateFlow<PlayerInventoryState> = appPreferences?.inventory
+        ?: MutableStateFlow(PlayerInventoryState())
 
     val playerState: StateFlow<PlayerProfileState> = repository.playerStatsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), PlayerProfileState())
@@ -119,6 +132,32 @@ class WordVerseViewModel(
         }
     }
 
+    fun buyShopBundle(bundle: ShopBundle) {
+        viewModelScope.launch {
+            val ok = repository.purchaseBundle(bundle)
+            _toastMessage.value = if (ok) {
+                "Added ${bundle.title} to your backpack!"
+            } else {
+                "Not enough coins. Play stages or claim quests to earn more!"
+            }
+        }
+    }
+
+    fun buySticker(sticker: StickerItem, costCoins: Int) {
+        viewModelScope.launch {
+            val ok = repository.purchaseSticker(sticker, costCoins)
+            _toastMessage.value = if (ok) {
+                "Unlocked 3D Sticker: ${sticker.title}!"
+            } else {
+                "Not enough coins for ${sticker.title}."
+            }
+        }
+    }
+
+    suspend fun spendForHint(): SpendFeedback = repository.consumeHintTokenOrCoins()
+
+    suspend fun spendForTimeBoost(): SpendFeedback = repository.consumeTimeBoostOrCoins()
+
     fun setDifficulty(difficulty: Difficulty) {
         viewModelScope.launch { repository.setDifficulty(difficulty) }
     }
@@ -132,6 +171,40 @@ class WordVerseViewModel(
         viewModelScope.launch { repository.setSoundEnabled(enabled) }
     }
 
+    fun setHapticsEnabled(enabled: Boolean) {
+        appPreferences?.setHapticsEnabled(enabled)
+        if (!enabled) SoundFeedback.setHapticsEnabled(false)
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        appPreferences?.setAnimationsEnabled(enabled)
+    }
+
+    fun setDailyRemindersEnabled(enabled: Boolean) {
+        appPreferences?.setDailyRemindersEnabled(enabled)
+    }
+
+    fun setHelpfulHintsEnabled(enabled: Boolean) {
+        appPreferences?.setHelpfulHintsEnabled(enabled)
+    }
+
+    fun syncCloudNow() {
+        viewModelScope.launch {
+            val res = repository.syncProfileToCloud()
+            _toastMessage.value = res.fold(
+                onSuccess = { "Profile synced to cloud!" },
+                onFailure = { it.localizedMessage ?: "Couldn't sync right now." }
+            )
+        }
+    }
+
+    fun clearMatchHistory() {
+        viewModelScope.launch {
+            repository.clearMatchHistory()
+            _toastMessage.value = "Recent game history cleared."
+        }
+    }
+
     fun updateDisplayName(name: String) {
         viewModelScope.launch {
             repository.updateDisplayName(name)
@@ -142,13 +215,18 @@ class WordVerseViewModel(
     fun claimDailyReward() {
         viewModelScope.launch {
             val before = repository.getCurrentLevel()
-            val (claimed, coins) = repository.claimDailyReward()
-            if (claimed) {
+            val res = repository.claimDailyReward()
+            if (res.claimed) {
                 val after = repository.getCurrentLevel()
                 if (after > before) _pendingLevelUp.value = after
+                _toastMessage.value = when {
+                    res.streakFreezeUsed -> "Streak Freeze saved your ${res.newStreakDays}d streak! +${res.coinsEarned} coins"
+                    res.streakReset -> "Daily gift: +${res.coinsEarned} coins (streak reset to day 1)"
+                    else -> "Daily reward claimed: +${res.coinsEarned} coins & +100 pts!"
+                }
+            } else {
+                _toastMessage.value = "Already claimed today — come back tomorrow!"
             }
-            _toastMessage.value = if (claimed) "Daily reward claimed: +$coins coins & +100 pts!"
-            else "Already claimed today — come back tomorrow!"
         }
     }
 

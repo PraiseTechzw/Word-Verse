@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Left blue pillar -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M2.2,19.2h3.5V9.8L1.2,6.4v11.8C1.2,18.75 1.65,19.2 2.2,19.2z" />
+    <!-- Right green pillar -->
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M18.3,19.2h3.5c0.55,0 1,-0.45 1,-1V6.4l-4.5,3.4V19.2z" />
+    <!-- Right yellow shoulder -->
+    <path
+        android:fillColor="#FBBC04"
+        android:pathData="M18.3,5.2v4.6l4.5,-3.4V5.1c0,-1.4 -1.6,-2.2 -2.72,-1.36L18.3,5.2z" />
+    <!-- Center red M -->
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="M5.7,9.8V5.2L12,9.95L18.3,5.2v4.6L12,14.55L5.7,9.8z" />
+    <!-- Left dark red shoulder -->
+    <path
+        android:fillColor="#C5221F"
+        android:pathData="M1.2,5.1v1.3l4.5,3.4V5.2L3.92,3.74C2.8,2.9 1.2,3.7 1.2,5.1z" />
+</vector>

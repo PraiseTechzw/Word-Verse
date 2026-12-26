@@ -112,6 +112,9 @@ interface WordVerseDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMatch(match: LocalMatchHistory)
+
+    @Query("DELETE FROM local_match_history")
+    suspend fun clearMatchHistory()
 }
 
 @Database(

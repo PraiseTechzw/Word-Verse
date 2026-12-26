@@ -19,15 +19,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.example.data.PlayerProfileState
 import com.example.games.DailyQuestDef
 import com.example.games.GamificationCatalog
@@ -48,8 +54,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Interactive 8-slice Fortune Wheel with real spring deceleration, ticker arrow,
- * free daily spin + 50-coin bonus spins, confetti win overlay, and mystery 3D sticker rewards!
+ * Glossy 8-slice Lucky Spin Wheel matching WordVerse's Daily Bonus design:
+ * pastel Sticker Album backdrop peek, sculpted gold rim with pearl dots,
+ * red pointer arrow, glossy blue star center, and bold orange SPIN FREE NOW! CTA.
  */
 @Composable
 fun DailyLuckyWheelDialog(
@@ -77,7 +84,6 @@ fun DailyLuckyWheelDialog(
         val isFree = freeSpinAvailable
         val targetIndex = Random.nextInt(slices.size)
         val sweep = 360f / slices.size
-        // Top pointer is at 270 degrees (12 o'clock). Center of slice targetIndex should land at 270.
         val sliceCenter = targetIndex * sweep + sweep / 2f
         val extraTurns = 360f * 5
         val targetMod = ((270f - sliceCenter) % 360f + 360f) % 360f
@@ -105,116 +111,212 @@ fun DailyLuckyWheelDialog(
         onDismissRequest = { if (!spinning) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Card(
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(CreamCanvas.copy(alpha = 0.96f))
+        ) {
+            // Subtle Sticker Album pastel grid backdrop matching the Daily Bonus showcase
+            Column(
                 modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "WordVerse",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MarigoldSecondary
+                    )
+                    Text(
+                        text = "Daily Bonus",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkOnLight
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = CreamWarmPill,
+                            border = BorderStroke(1.dp, GoldTrimSoft)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = MarigoldBright, modifier = Modifier.size(16.dp))
+                                Text("$coins", fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, color = InkOnLight)
+                            }
+                        }
+                        IconButton(onClick = { if (!spinning) onDismiss() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close lucky wheel", tint = InkOnLight)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Sticker Album",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InkOnLight
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Soft decorative 4-col sticker preview tiles behind the centered Wheel Card
+                Row(
+                    modifier = Modifier.fillMaxWidth().alpha(0.92f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GamificationCatalog.stickers.take(4).forEach { st ->
+                        val preview = if (LocalInspectionMode.current && st.drawableRes != null) painterResource(st.drawableRes) else null
+                        Surface(
+                            modifier = Modifier.weight(1f).aspectRatio(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = st.container
+                        ) {
+                            if (st.drawableRes != null) {
+                                AsyncImage(
+                                    model = st.drawableRes,
+                                    contentDescription = st.title,
+                                    placeholder = preview,
+                                    error = preview,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(12.dp))
+                                )
+                            } else {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(st.fallbackIcon, contentDescription = st.title, tint = st.accent, modifier = Modifier.size(32.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Centered Crisp White Lucky Wheel Card
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .widthIn(max = 420.dp),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+                    .widthIn(max = 400.dp),
+                shape = RoundedCornerShape(30.dp),
+                color = Color.White,
+                shadowElevation = 14.dp,
+                border = BorderStroke(1.5.dp, GoldTrimSoft)
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Lucky Spin Wheel", style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                text = if (freeSpinAvailable) "1 FREE daily spin ready!" else "Bonus spin: 50 coins",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (freeSpinAvailable) EmeraldTertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { if (!spinning) onDismiss() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close lucky wheel")
-                        }
-                    }
-
-                    // Interactive Spin Wheel Canvas
+                    // Glossy 8-slice Wheel with gold rim & pearl dots
                     Box(
                         modifier = Modifier
-                            .size(252.dp)
+                            .size(268.dp)
                             .clickable(enabled = canSpin) { spin() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.size(240.dp)) {
+                        Canvas(modifier = Modifier.size(256.dp)) {
                             val d = size.minDimension
                             val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
                             val arcSize = Size(d, d)
                             val sweep = 360f / slices.size
+                            val rimWidth = 22f
+
+                            // Outer sculpted gold rim base
+                            drawCircle(color = WheelRimGold, radius = d / 2f)
 
                             rotate(degrees = rotation.value) {
+                                val innerD = d - rimWidth * 2f
+                                val innerTopLeft = Offset((size.width - innerD) / 2f, (size.height - innerD) / 2f)
+                                val innerSize = Size(innerD, innerD)
+
                                 slices.forEachIndexed { idx, slice ->
                                     drawArc(
                                         color = slice.color,
                                         startAngle = idx * sweep,
                                         sweepAngle = sweep,
                                         useCenter = true,
-                                        topLeft = topLeft,
-                                        size = arcSize
+                                        topLeft = innerTopLeft,
+                                        size = innerSize
                                     )
-                                    // Slice border
                                     drawArc(
-                                        color = Color.White,
+                                        color = Color.White.copy(alpha = 0.85f),
                                         startAngle = idx * sweep,
                                         sweepAngle = sweep,
                                         useCenter = true,
-                                        topLeft = topLeft,
-                                        size = arcSize,
+                                        topLeft = innerTopLeft,
+                                        size = innerSize,
                                         style = Stroke(width = 3.5f)
-                                    )
-                                    // Decorative shiny gem dot near outer rim
-                                    val midRad = Math.toRadians((idx * sweep + sweep / 2f).toDouble())
-                                    val dotR = d * 0.36f
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        radius = 6f,
-                                        center = Offset(
-                                            size.width / 2f + (cos(midRad) * dotR).toFloat(),
-                                            size.height / 2f + (sin(midRad) * dotR).toFloat()
-                                        )
                                     )
                                 }
                             }
-                            // Outer rim ring
+
+                            // Gold rim border ring + glowing white pearl studs
                             drawCircle(
                                 color = MarigoldBright,
-                                radius = d / 2f,
-                                style = Stroke(width = 10f)
+                                radius = d / 2f - rimWidth * 0.5f,
+                                style = Stroke(width = rimWidth * 0.72f)
                             )
-                            // Center button cap
-                            drawCircle(color = Color.White, radius = d * 0.14f)
-                            drawCircle(color = CobaltPrimary, radius = d * 0.10f)
+                            val pearlCount = 16
+                            val pearlR = d / 2f - rimWidth * 0.5f
+                            for (i in 0 until pearlCount) {
+                                val ang = Math.toRadians((i * (360.0 / pearlCount)))
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = 5.5f,
+                                    center = Offset(
+                                        size.width / 2f + (cos(ang) * pearlR).toFloat(),
+                                        size.height / 2f + (sin(ang) * pearlR).toFloat()
+                                    )
+                                )
+                            }
+
+                            // Glossy royal-blue center hub with gold collar
+                            drawCircle(color = WheelRimGold, radius = d * 0.165f)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFF60A5FA), CobaltPrimary),
+                                    center = Offset(size.width / 2f - 8f, size.height / 2f - 8f),
+                                    radius = d * 0.18f
+                                ),
+                                radius = d * 0.14f
+                            )
                         }
                         Icon(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = null,
-                            tint = MarigoldBright,
-                            modifier = Modifier.size(20.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
                         )
-                        // Top Ticker Pointer
-                        Canvas(
+                        // Red Top Pointer Arrow with white rivet dot
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .offset(y = (-4).dp)
-                                .size(30.dp)
+                                .offset(y = (-6).dp)
+                                .size(34.dp),
+                            contentAlignment = Alignment.TopCenter
                         ) {
-                            val path = Path().apply {
-                                moveTo(size.width / 2f, size.height)
-                                lineTo(0f, 0f)
-                                lineTo(size.width, 0f)
-                                close()
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val path = Path().apply {
+                                    moveTo(size.width / 2f, size.height)
+                                    lineTo(2f, 2f)
+                                    lineTo(size.width - 2f, 2f)
+                                    close()
+                                }
+                                drawPath(path, color = CoralError)
+                                drawPath(path, color = Color.White, style = Stroke(width = 3f))
+                                drawCircle(color = Color.White, radius = 4.5f, center = Offset(size.width / 2f, 10f))
                             }
-                            drawPath(path, color = CoralError)
-                            drawPath(path, color = Color.White, style = Stroke(width = 3f))
                         }
                     }
 
@@ -226,7 +328,7 @@ fun DailyLuckyWheelDialog(
                             color = EmeraldContainer
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
@@ -246,45 +348,64 @@ fun DailyLuckyWheelDialog(
                         }
                     }
 
-                    Button(
-                        onClick = { spin() },
-                        enabled = canSpin,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .testTag("spin_wheel_button"),
-                        shape = RoundedCornerShape(16.dp)
+                    // Bottom bar matching reference: label on left + fiery orange pill CTA on right
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.Casino, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            when {
-                                spinning -> "Spinning..."
-                                freeSpinAvailable -> "SPIN FREE NOW!"
-                                coins >= 50 -> "Spin Again (50 coins)"
-                                else -> "Need 50 coins"
-                            }
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (freeSpinAvailable) "1 FREE SPIN\nDAILY!" else "BONUS SPIN\n50 COINS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InkOnLight,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 13.sp
+                            )
+                        }
+                        Button(
+                            onClick = { spin() },
+                            enabled = canSpin,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 52.dp)
+                                .testTag("spin_wheel_button"),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WheelCtaOrange,
+                                contentColor = Color.White
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    spinning -> "SPINNING..."
+                                    freeSpinAvailable -> "SPIN FREE NOW!"
+                                    coins >= 50 -> "SPIN AGAIN!"
+                                    else -> "NEED 50 COINS"
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    Text(
-                        text = "Your balance: $coins coins",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
+
             ConfettiBurstOverlay(triggerKey = confettiKey)
         }
     }
 }
 
 /**
- * Interactive 3D Sticker Album Dialog with drag-to-tilt physics, holographic shine,
- * and a detailed inspect view on tap.
+ * Bright pastel 3D Sticker Album Dialog with drag-to-tilt cards and die-cut tile grid.
  */
 @Composable
 fun StickerAlbumDialog(
     unlockedStickers: Set<String>,
+    coins: Int = 0,
+    onBuySticker: ((StickerItem, Int) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var inspected by remember { mutableStateOf<StickerItem?>(null) }
@@ -294,15 +415,16 @@ fun StickerAlbumDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 28.dp)
                 .widthIn(max = 460.dp)
-                .heightIn(max = 640.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+                .heightIn(max = 650.dp),
+            shape = RoundedCornerShape(30.dp),
+            color = CreamCanvas,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.5.dp, GoldTrimSoft)
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -311,15 +433,15 @@ fun StickerAlbumDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("3D Sticker Album", style = MaterialTheme.typography.headlineSmall)
+                        Text("Sticker Album", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = InkOnLight)
                         Text(
-                            text = "$unlockedCount/${GamificationCatalog.stickers.size} collected • Drag stickers to tilt!",
+                            text = "$unlockedCount/${GamificationCatalog.stickers.size} collected • Drag to tilt in 3D!",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = InkMuted
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close sticker album")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close sticker album", tint = InkOnLight)
                     }
                 }
 
@@ -327,47 +449,77 @@ fun StickerAlbumDialog(
                     progress = { unlockedCount.toFloat() / GamificationCatalog.stickers.size },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = AccentViolet,
-                    trackColor = AccentVioletContainer
+                        .height(9.dp)
+                        .clip(RoundedCornerShape(5.dp)),
+                    color = CobaltPrimary,
+                    trackColor = CreamWarmPill
                 )
 
                 inspected?.let { item ->
                     val isOwned = item.id in unlockedStickers
+                    val price = com.example.games.CoinShopCatalog.stickerPrice(item.rarity)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
-                        color = if (isOwned) item.container else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, item.accent.copy(alpha = 0.35f))
+                        color = Color.White,
+                        border = BorderStroke(1.5.dp, item.accent.copy(alpha = 0.45f))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Interactive3DStickerCard(
-                                sticker = item,
-                                unlocked = isOwned,
-                                size = 90.dp,
-                                showLabel = false
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(item.title, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = if (isOwned) item.subtitle else item.unlockHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Interactive3DStickerCard(
+                                    sticker = item,
+                                    unlocked = isOwned,
+                                    size = 86.dp,
+                                    showLabel = false
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = item.accent.copy(alpha = 0.16f)
-                                ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkOnLight)
                                     Text(
-                                        text = if (isOwned) item.rarity else "HOW TO UNLOCK",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = item.accent,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        text = if (isOwned) item.subtitle else item.unlockHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkMuted
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = item.accent.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = if (isOwned) item.rarity else "HOW TO UNLOCK",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = item.accent,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (!isOwned && onBuySticker != null) {
+                                val canAfford = coins >= price
+                                Button(
+                                    onClick = { onBuySticker(item, price) },
+                                    enabled = canAfford,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("album_buy_${item.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MonetizationOn,
+                                        contentDescription = null,
+                                        tint = if (canAfford) MarigoldBright else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (canAfford) "Unlock Now for $price Coins" else "Need $price Coins (You have $coins)",
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
@@ -386,7 +538,7 @@ fun StickerAlbumDialog(
                             Interactive3DStickerCard(
                                 sticker = sticker,
                                 unlocked = sticker.id in unlockedStickers,
-                                size = 128.dp,
+                                size = 132.dp,
                                 showLabel = true,
                                 onTap = { inspected = sticker }
                             )
@@ -399,7 +551,7 @@ fun StickerAlbumDialog(
 }
 
 /**
- * Interactive Daily Quests panel with animated progress bars and Claim buttons.
+ * Gold-trimmed Daily Quests card matching Image 1's clean check-circle rows & coin badges.
  */
 @Composable
 fun InteractiveQuestsCard(
@@ -407,95 +559,117 @@ fun InteractiveQuestsCard(
     totalStagesCleared: Int,
     onClaimQuest: (DailyQuestDef) -> Unit
 ) {
-    Card(
+    val quests = GamificationCatalog.dailyQuests
+    val completedCount = player.dailyQuestsClaimed.size
+    val overallProgress = (completedCount.toFloat() / quests.size).coerceIn(0f, 1f)
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, GoldTrim),
+        shadowElevation = 2.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Daily Quests", style = MaterialTheme.typography.titleMedium)
+                Text("Daily Quests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    text = "${player.dailyQuestsClaimed.size}/${GamificationCatalog.dailyQuests.size} done",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CobaltPrimary,
-                    fontWeight = FontWeight.Bold
+                    text = "$completedCount/${quests.size}",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            GamificationCatalog.dailyQuests.forEach { quest ->
+            LinearProgressIndicator(
+                progress = { overallProgress.coerceAtLeast(0.06f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = CobaltPrimary,
+                trackColor = CreamWarmPill
+            )
+
+            quests.forEach { quest ->
                 val currentValue = when (quest.id) {
                     "quest_play_1" -> player.gamesPlayed
                     "quest_win_1" -> maxOf(player.wins, totalStagesCleared)
                     "quest_score_150" -> player.totalPoints
                     else -> 0
                 }
-                val progress = (currentValue.toFloat() / quest.target).coerceIn(0f, 1f)
                 val ready = currentValue >= quest.target
                 val claimed = quest.id in player.dailyQuestsClaimed
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (claimed) EmeraldContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    claimed -> CobaltPrimary
+                                    ready -> EmeraldTertiary
+                                    else -> CreamWarmPill
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(quest.accent.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(quest.icon, contentDescription = null, tint = quest.accent, modifier = Modifier.size(20.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(quest.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                text = "+${quest.rewardCoins} coins • +${quest.rewardXp} XP",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = if (ready) EmeraldTertiary else quest.accent,
-                                trackColor = Color.White.copy(alpha = 0.7f)
-                            )
-                        }
-                        if (claimed) {
+                        if (claimed || ready) {
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "Claimed",
-                                tint = EmeraldTertiary,
-                                modifier = Modifier.size(28.dp)
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
                             )
-                        } else if (ready) {
-                            Button(
-                                onClick = { onClaimQuest(quest) },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("claim_${quest.id}"),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text("Claim", fontSize = 12.sp)
-                            }
-                        } else {
+                        }
+                    }
+
+                    Text(
+                        text = quest.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (ready && !claimed) FontWeight.Bold else FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    if (ready && !claimed) {
+                        Button(
+                            onClick = { onClaimQuest(quest) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("claim_${quest.id}"),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text("Claim +${quest.rewardCoins}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = "${currentValue.coerceAtMost(quest.target)}/${quest.target}",
+                                text = "${quest.rewardCoins}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.MonetizationOn,
+                                contentDescription = "Coins",
+                                tint = MarigoldBright,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

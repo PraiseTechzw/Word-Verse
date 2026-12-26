@@ -126,12 +126,39 @@ data class GameDefinition(
     val timerOverrideSeconds: Int? = null
 )
 
+enum class AchievementTier(
+    val label: String,
+    val accent: Color,
+    val accentSoft: Color,
+    val metallicEnd: Color,
+    val rankOrder: Int
+) {
+    BRONZE("Bronze", Color(0xFFB4692E), Color(0xFFFDF2E9), Color(0xFFE09D64), 0),
+    SILVER("Silver", Color(0xFF4769A6), Color(0xFFEDF4FF), Color(0xFF9FB8E3), 1),
+    GOLD("Gold", Color(0xFFD98A00), Color(0xFFFFF6DB), Color(0xFFF7C948), 2),
+    DIAMOND("Diamond", Color(0xFF7C3AED), Color(0xFFF3EBFF), Color(0xFF06B6D4), 3)
+}
+
+enum class AchievementGroup(val label: String) {
+    ALL("All"),
+    UNLOCKED("Unlocked"),
+    VICTORIES("Victories"),
+    CAMPAIGN("Campaign"),
+    STARS("Stars"),
+    MASTERY("Mastery")
+}
+
 data class AchievementBadge(
     val id: String,
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val color: Color
+    val color: Color,
+    val tier: AchievementTier = AchievementTier.BRONZE,
+    val group: AchievementGroup = AchievementGroup.VICTORIES,
+    val target: Int = 1,
+    val xpReward: Int = 50,
+    val unitLabel: String = ""
 )
 
 object GameCatalog {
@@ -141,26 +168,26 @@ object GameCatalog {
     const val MAX_TOTAL_STARS: Int = TOTAL_STAGES * 3
 
     val badges: List<AchievementBadge> = listOf(
-        AchievementBadge("welcome", "First Step", "Joined WordVerse 2027", Icons.Rounded.WavingHand, CobaltPrimary),
-        AchievementBadge("first_win", "Word Winner", "Won your first word game", Icons.Rounded.EmojiEvents, MarigoldSecondary),
-        AchievementBadge("five_wins", "Rising Scholar", "Won 5 games total", Icons.Rounded.School, EmeraldTertiary),
-        AchievementBadge("twenty_wins", "Lexicon Hero", "Won 20 games total", Icons.Rounded.WorkspacePremium, AccentViolet),
-        AchievementBadge("played_50", "Dedicated Player", "Played 50 rounds total", Icons.Rounded.SportsEsports, CobaltPrimaryDark),
-        AchievementBadge("explorer_10", "Curious Mind", "Tried 10 different games", Icons.Rounded.Explore, AccentCyan),
-        AchievementBadge("explorer_30", "Arcade Master", "Completed 30 different games", Icons.Rounded.Diamond, AccentRose),
-        AchievementBadge("all_categories", "World Traveler", "Cleared a game in all 8 categories", Icons.Rounded.Public, AccentTeal),
-        AchievementBadge("stages_10", "Stage Climber", "Cleared 10 campaign stages", Icons.Rounded.Stairs, EmeraldTertiary),
-        AchievementBadge("stages_50", "Trailblazer", "Cleared 50 campaign stages", Icons.Rounded.Flag, MarigoldSecondary),
-        AchievementBadge("stages_100", "Century Sage", "Cleared 100 campaign stages", Icons.Rounded.Shield, AccentViolet),
-        AchievementBadge("stages_300", "Kingdom Knight", "Cleared 300 campaign stages", Icons.Rounded.Castle, CobaltPrimary),
-        AchievementBadge("stars_25", "Star Collector", "Earned 25 campaign stars", Icons.Rounded.Star, MarigoldBright),
-        AchievementBadge("stars_100", "Constellation", "Earned 100 campaign stars", Icons.Rounded.AutoAwesome, MarigoldSecondary),
-        AchievementBadge("stars_300", "Galaxy Crown", "Earned 300 campaign stars", Icons.Rounded.Stars, AccentRose),
-        AchievementBadge("streak_3", "On Fire", "3-day play streak", Icons.Rounded.LocalFireDepartment, AccentCoral),
-        AchievementBadge("streak_7", "Weekly Spark", "7-day play streak", Icons.Rounded.Whatshot, CoralError),
-        AchievementBadge("points_1000", "Kilopoint Club", "Earned 1,000+ total points", Icons.Rounded.Bolt, MarigoldBright),
-        AchievementBadge("points_5000", "Grand Champion", "Earned 5,000+ total points", Icons.Rounded.MilitaryTech, CobaltPrimaryDark),
-        AchievementBadge("ai_challenger", "AI Challenger", "Played AI Word Master", Icons.Rounded.Psychology, AccentCyan)
+        AchievementBadge("welcome", "First Step", "Joined WordVerse 2027", Icons.Rounded.WavingHand, CobaltPrimary, AchievementTier.BRONZE, AchievementGroup.MASTERY, target = 1, xpReward = 50, unitLabel = "step"),
+        AchievementBadge("first_win", "Word Winner", "Won your first word game", Icons.Rounded.EmojiEvents, MarigoldSecondary, AchievementTier.BRONZE, AchievementGroup.VICTORIES, target = 1, xpReward = 75, unitLabel = "win"),
+        AchievementBadge("five_wins", "Rising Scholar", "Won 5 games total", Icons.Rounded.School, EmeraldTertiary, AchievementTier.SILVER, AchievementGroup.VICTORIES, target = 5, xpReward = 150, unitLabel = "wins"),
+        AchievementBadge("twenty_wins", "Lexicon Hero", "Won 20 games total", Icons.Rounded.WorkspacePremium, AccentViolet, AchievementTier.GOLD, AchievementGroup.VICTORIES, target = 20, xpReward = 350, unitLabel = "wins"),
+        AchievementBadge("played_50", "Dedicated Player", "Played 50 rounds total", Icons.Rounded.SportsEsports, CobaltPrimaryDark, AchievementTier.GOLD, AchievementGroup.VICTORIES, target = 50, xpReward = 400, unitLabel = "rounds"),
+        AchievementBadge("explorer_10", "Curious Mind", "Tried 10 different games", Icons.Rounded.Explore, AccentCyan, AchievementTier.SILVER, AchievementGroup.MASTERY, target = 10, xpReward = 180, unitLabel = "games"),
+        AchievementBadge("explorer_30", "Arcade Master", "Completed 30 different games", Icons.Rounded.Diamond, AccentRose, AchievementTier.DIAMOND, AchievementGroup.MASTERY, target = 30, xpReward = 600, unitLabel = "games"),
+        AchievementBadge("all_categories", "World Traveler", "Cleared a game in all 8 categories", Icons.Rounded.Public, AccentTeal, AchievementTier.DIAMOND, AchievementGroup.MASTERY, target = 8, xpReward = 550, unitLabel = "categories"),
+        AchievementBadge("stages_10", "Stage Climber", "Cleared 10 campaign stages", Icons.Rounded.Stairs, EmeraldTertiary, AchievementTier.BRONZE, AchievementGroup.CAMPAIGN, target = 10, xpReward = 100, unitLabel = "stages"),
+        AchievementBadge("stages_50", "Trailblazer", "Cleared 50 campaign stages", Icons.Rounded.Flag, MarigoldSecondary, AchievementTier.SILVER, AchievementGroup.CAMPAIGN, target = 50, xpReward = 250, unitLabel = "stages"),
+        AchievementBadge("stages_100", "Century Sage", "Cleared 100 campaign stages", Icons.Rounded.Shield, AccentViolet, AchievementTier.GOLD, AchievementGroup.CAMPAIGN, target = 100, xpReward = 450, unitLabel = "stages"),
+        AchievementBadge("stages_300", "Kingdom Knight", "Cleared 300 campaign stages", Icons.Rounded.Castle, CobaltPrimary, AchievementTier.DIAMOND, AchievementGroup.CAMPAIGN, target = 300, xpReward = 800, unitLabel = "stages"),
+        AchievementBadge("stars_25", "Star Collector", "Earned 25 campaign stars", Icons.Rounded.Star, MarigoldBright, AchievementTier.BRONZE, AchievementGroup.STARS, target = 25, xpReward = 120, unitLabel = "stars"),
+        AchievementBadge("stars_100", "Constellation", "Earned 100 campaign stars", Icons.Rounded.AutoAwesome, MarigoldSecondary, AchievementTier.GOLD, AchievementGroup.STARS, target = 100, xpReward = 380, unitLabel = "stars"),
+        AchievementBadge("stars_300", "Galaxy Crown", "Earned 300 campaign stars", Icons.Rounded.Stars, AccentRose, AchievementTier.DIAMOND, AchievementGroup.STARS, target = 300, xpReward = 900, unitLabel = "stars"),
+        AchievementBadge("streak_3", "On Fire", "3-day play streak", Icons.Rounded.LocalFireDepartment, AccentCoral, AchievementTier.BRONZE, AchievementGroup.MASTERY, target = 3, xpReward = 100, unitLabel = "days"),
+        AchievementBadge("streak_7", "Weekly Spark", "7-day play streak", Icons.Rounded.Whatshot, CoralError, AchievementTier.SILVER, AchievementGroup.MASTERY, target = 7, xpReward = 250, unitLabel = "days"),
+        AchievementBadge("points_1000", "Kilopoint Club", "Earned 1,000+ total points", Icons.Rounded.Bolt, MarigoldBright, AchievementTier.SILVER, AchievementGroup.VICTORIES, target = 1000, xpReward = 200, unitLabel = "pts"),
+        AchievementBadge("points_5000", "Grand Champion", "Earned 5,000+ total points", Icons.Rounded.MilitaryTech, CobaltPrimaryDark, AchievementTier.GOLD, AchievementGroup.VICTORIES, target = 5000, xpReward = 500, unitLabel = "pts"),
+        AchievementBadge("ai_challenger", "AI Challenger", "Played AI Word Master", Icons.Rounded.Psychology, AccentCyan, AchievementTier.SILVER, AchievementGroup.MASTERY, target = 1, xpReward = 150, unitLabel = "match")
     )
 
     val allGames: List<GameDefinition> = listOf(

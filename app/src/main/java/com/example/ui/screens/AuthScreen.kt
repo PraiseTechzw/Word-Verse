@@ -1,27 +1,28 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.OfflineBolt
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -29,9 +30,15 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.firebase.onGoogleSignInClicked
 import com.example.ui.theme.CobaltPrimary
-import com.example.ui.theme.CobaltPrimaryDark
-import com.example.ui.theme.MarigoldBright
+import com.example.ui.theme.CreamCanvas
+import com.example.ui.theme.GoldTrim
+import com.example.ui.theme.InkMuted
+import com.example.ui.theme.InkOnLight
 
+/**
+ * Clean, minimal Welcome Screen matching WordVerse's warm cream + cobalt + gold palette.
+ * Keeps focus strictly on the emblem, title, and two primary actions with zero clutter.
+ */
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
@@ -42,101 +49,96 @@ fun AuthScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var visible by remember { mutableStateOf(false) }
 
-    val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_word_hero) else null
+    LaunchedEffect(Unit) { visible = true }
+
+    val owlPreview = if (LocalInspectionMode.current) painterResource(R.drawable.sticker_3d_owl) else null
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(CobaltPrimary, CobaltPrimaryDark, MaterialTheme.colorScheme.background),
-                    startY = 0f,
-                    endY = 1200f
-                )
-            )
+            .background(CreamCanvas)
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 28.dp, vertical = 24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 520.dp)
-                .align(Alignment.Center)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(320)) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f)
+            )
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 420.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                AsyncImage(
-                    model = R.drawable.img_word_hero,
-                    contentDescription = "WordVerse letter tiles artwork",
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                )
-            }
+                Spacer(modifier = Modifier.height(12.dp))
 
-            Spacer(modifier = Modifier.height(28.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MarigoldBright.copy(alpha = 0.2f)
-            ) {
-                Text(
-                    text = "2027 COLLECTION • 90 WORD GAMES",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "WordVerse",
-                style = MaterialTheme.typography.displayLarge,
-                color = Color.White,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Play classic grids, brain-training Wordle, speed duels, vocabulary builders, and Gemini AI challenges.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.9f),
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+                // Centered simple emblem + title
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(136.dp),
+                        shape = RoundedCornerShape(36.dp),
+                        color = Color.White,
+                        shadowElevation = 10.dp,
+                        border = BorderStroke(3.dp, GoldTrim)
+                    ) {
+                        AsyncImage(
+                            model = R.drawable.sticker_3d_owl,
+                            contentDescription = "WordVerse mascot emblem",
+                            placeholder = owlPreview,
+                            error = owlPreview,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "WordVerse",
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkOnLight,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Text(
+                        text = "90 word games & 900 stages.\nPlay offline or sync your progress.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = InkMuted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Bottom clean action pair
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    FeatureRow(Icons.Rounded.GridView, "90 playable word games across 8 genres")
-                    FeatureRow(Icons.Rounded.AutoAwesome, "AI Word Master, Story Lab & smart hints")
-                    FeatureRow(Icons.Rounded.EmojiEvents, "Global leaderboards, streaks & badges")
-                    FeatureRow(Icons.Rounded.OfflineBolt, "Instant offline play with local progress")
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
                     errorMessage?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
-                        )
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
                     }
 
                     Button(
@@ -165,16 +167,43 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .heightIn(min = 54.dp)
                             .testTag("google_sign_in_button"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CobaltPrimary,
+                            contentColor = Color.White
+                        )
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = Color.White,
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Sign in with Google", style = MaterialTheme.typography.labelLarge)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(26.dp),
+                                    shape = CircleShape,
+                                    color = Color.White
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_google_g),
+                                            contentDescription = "Google logo",
+                                            tint = Color.Unspecified,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Sign in with Google",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
 
@@ -182,31 +211,33 @@ fun AuthScreen(
                         onClick = onContinueOffline,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 50.dp)
+                            .heightIn(min = 52.dp)
                             .testTag("play_offline_button"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = CircleShape,
+                        border = BorderStroke(1.5.dp, GoldTrim),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.White,
+                            contentColor = InkOnLight
+                        )
                     ) {
-                        Text("Play Offline as Guest")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PersonOutline,
+                                contentDescription = "Guest icon",
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Play as Guest",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
         }
-    }
-}
-
-@Composable
-private fun FeatureRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        }
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }

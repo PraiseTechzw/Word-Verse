@@ -9,9 +9,19 @@ import android.view.View
 
 object SoundFeedback {
     private var enabled: Boolean = true
+    private var hapticsEnabled: Boolean = true
 
     fun setEnabled(isEnabled: Boolean) {
         enabled = isEnabled
+    }
+
+    fun setHapticsEnabled(isEnabled: Boolean) {
+        hapticsEnabled = isEnabled
+    }
+
+    private fun performHaptic(view: View?, constant: Int) {
+        if (!hapticsEnabled) return
+        view?.performHapticFeedback(constant)
     }
 
     private fun playTone(tone: Int, durationMs: Int, volume: Int = 55) {
@@ -33,7 +43,7 @@ object SoundFeedback {
     }
 
     fun tap(view: View? = null) {
-        view?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        performHaptic(view, HapticFeedbackConstants.KEYBOARD_TAP)
         playTone(ToneGenerator.TONE_PROP_BEEP, 28, 30)
     }
 
@@ -43,7 +53,7 @@ object SoundFeedback {
         } else {
             HapticFeedbackConstants.VIRTUAL_KEY
         }
-        view?.performHapticFeedback(haptic)
+        performHaptic(view, haptic)
         playTone(ToneGenerator.TONE_PROP_ACK, 120, 60)
     }
 
@@ -53,12 +63,12 @@ object SoundFeedback {
         } else {
             HapticFeedbackConstants.LONG_PRESS
         }
-        view?.performHapticFeedback(haptic)
+        performHaptic(view, haptic)
         playTone(ToneGenerator.TONE_PROP_NACK, 140, 55)
     }
 
     fun victory(view: View? = null) {
-        view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        performHaptic(view, HapticFeedbackConstants.LONG_PRESS)
         playTone(ToneGenerator.TONE_PROP_BEEP2, 240, 70)
     }
 }

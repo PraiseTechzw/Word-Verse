@@ -1,0 +1,68 @@
+name: Create Version Tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type'
+        type: choice
+        required: true
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+          - custom
+      custom_tag:
+        description: 'Custom tag (only used if bump = custom, e.g. v1.4.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    name: Compute & Push Git Tag
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next semantic version tag
+        id: next
+        run: |
+          if [ "${{ inputs.bump }}" = "custom" ]; then
+            NEXT_TAG="${{ inputs.custom_tag }}"
+            if [ -z "$NEXT_TAG" ]; then
+              echo "Error: custom_tag is required when bump=custom"
+              exit 1
+            fi
+          else
+            LATEST=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+            if [ -z "$LATEST" ]; then
+              LATEST="v1.3.0"
+              NEXT_TAG="$LATEST"
+            else
+              VER="${LATEST#v}"
+              IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+              case "${{ inputs.bump }}" in
+                major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+                minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+                patch) PATCH=$((PATCH + 1)) ;;
+              esac
+              NEXT_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+            fi
+          fi
+          echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Creating and pushing tag: ${NEXT_TAG}"
+
+      - name: Create & push annotated tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.next.outputs.tag }}" -m "WordVerse ${{ steps.next.outputs.tag }}"
+          git push origin "${{ steps.next.outputs.tag }}"

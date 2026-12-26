@@ -4,21 +4,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -39,14 +40,7 @@ import com.example.ui.components.AnimatedCounterText
 import com.example.ui.components.AnimatedStarBurstRow
 import com.example.ui.components.ConfettiBurstOverlay
 import com.example.ui.components.GoldenSunburstBackdrop
-import com.example.ui.theme.AccentViolet
-import com.example.ui.theme.AccentVioletContainer
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldTertiary
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MarigoldBright
-import com.example.ui.theme.MarigoldContainer
-import com.example.ui.theme.MarigoldSecondary
+import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
 @Composable
@@ -56,11 +50,13 @@ fun GameHeaderBar(
     stageNumber: Int = 1,
     score: Int,
     timeLeftSeconds: Int? = null,
+    hintTokenCount: Int? = null,
+    timeBoostCount: Int? = null,
     aiHintLoading: Boolean = false,
     onBack: () -> Unit,
-    onRequestAiHint: (() -> Unit)? = null
+    onRequestAiHint: (() -> Unit)? = null,
+    onUseTimeBoost: (() -> Unit)? = null
 ) {
-    // Live spring pop on score increase!
     var bumpScore by remember { mutableStateOf(false) }
     LaunchedEffect(score) {
         if (score > 0) {
@@ -75,7 +71,6 @@ fun GameHeaderBar(
         label = "headerScoreScale"
     )
 
-    // Subtle pulse when timer is running low
     val lowTimer = timeLeftSeconds != null && timeLeftSeconds <= 10
     val timerPulse = if (lowTimer) {
         val inf = rememberInfiniteTransition(label = "timerPulse")
@@ -87,93 +82,231 @@ fun GameHeaderBar(
         ).value
     } else 1f
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shadowElevation = 2.dp
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.testTag("game_back_button")
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back to games"
-            )
-        }
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Text(
-                text = game.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "#${game.number} • S$stageNumber/${GameCatalog.STAGES_PER_GAME} • ${difficulty.label}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "• $score pts",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("game_back_button")
+                ) {
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back to games",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = game.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = game.category.container
+                        ) {
+                            Text(
+                                text = "S$stageNumber/${GameCatalog.STAGES_PER_GAME} • ${difficulty.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = game.category.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Live animated score pill
+                Surface(
                     modifier = Modifier.graphicsLayer {
                         scaleX = scoreScale
                         scaleY = scoreScale
-                    }
-                )
-            }
-        }
-        if (timeLeftSeconds != null) {
-            Surface(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = timerPulse
-                    scaleY = timerPulse
-                },
-                shape = RoundedCornerShape(12.dp),
-                color = if (lowTimer) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = CobaltContainer,
+                    border = BorderStroke(1.dp, CobaltPrimary.copy(alpha = 0.2f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = "Timer",
-                        modifier = Modifier.size(16.dp),
-                        tint = if (lowTimer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "${timeLeftSeconds}s",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = if (lowTimer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Star,
+                            contentDescription = "Score",
+                            tint = MarigoldBright,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "$score",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 13.sp,
+                            color = CobaltPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                if (timeLeftSeconds != null) {
+                    Surface(
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = timerPulse
+                            scaleY = timerPulse
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (lowTimer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            if (lowTimer) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = "Timer",
+                                modifier = Modifier.size(14.dp),
+                                tint = if (lowTimer) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${timeLeftSeconds}s",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = if (lowTimer) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (onRequestAiHint != null) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        IconButton(
+                            onClick = onRequestAiHint,
+                            enabled = !aiHintLoading,
+                            modifier = Modifier.testTag("game_ai_hint_button")
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = MarigoldContainer,
+                                border = BorderStroke(1.2.dp, GoldTrim)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (aiHintLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MarigoldSecondary
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = "Get hint",
+                                            tint = MarigoldSecondary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (hintTokenCount != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (hintTokenCount > 0) CobaltPrimary else MarigoldSecondary,
+                                border = BorderStroke(1.dp, Color.White),
+                                modifier = Modifier.padding(top = 2.dp, end = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (hintTokenCount > 0) "$hintTokenCount" else "25c",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (timeLeftSeconds != null && onUseTimeBoost != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val label = if ((timeBoostCount ?: 0) > 0) {
+                        "+20s Boost (${timeBoostCount})"
+                    } else {
+                        "+20s Boost (45c)"
+                    }
+                    AssistChip(
+                        onClick = onUseTimeBoost,
+                        label = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.MoreTime,
+                                contentDescription = null,
+                                tint = AccentCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = AccentCyanContainer.copy(alpha = 0.7f),
+                            labelColor = InkOnLight
+                        ),
+                        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.4f)),
+                        modifier = Modifier.testTag("game_time_boost_chip")
                     )
                 }
             }
-        }
-        if (onRequestAiHint != null) {
-            Spacer(modifier = Modifier.width(4.dp))
-            IconButton(
-                onClick = onRequestAiHint,
-                enabled = !aiHintLoading,
-                modifier = Modifier.testTag("game_ai_hint_button")
-            ) {
-                if (aiHintLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Get AI hint",
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
         }
     }
 }
@@ -222,6 +355,12 @@ fun AiHintBanner(
     }
 }
 
+/**
+ * Bright, joyful Stage Clear / Victory screen matching Image 3:
+ * sunlit sky-blue gradient + rotating golden sunburst + confetti + floating 3D crown/chest,
+ * purple gradient LEVEL UP pill, 3 staggered giant stars, 3 bright icon stat pills,
+ * and translucent white NEWLY UNLOCKED card with primary Next Stage pill button!
+ */
 @Composable
 fun GameResultCard(
     won: Boolean,
@@ -232,6 +371,7 @@ fun GameResultCard(
     earnedScore: Int,
     earnedCoins: Int,
     earnedXp: Int = if (won) 55 + starsEarned * 25 else 20,
+    doubleRewardsApplied: Boolean = false,
     leveledUpFromTo: Pair<Int, Int>? = null,
     newlyUnlockedStickers: List<String> = emptyList(),
     newlyUnlockedBadges: List<String> = emptyList(),
@@ -243,397 +383,416 @@ fun GameResultCard(
     onBack: () -> Unit
 ) {
     val isGrandStageClear = won && stageNumber >= GameCatalog.STAGES_PER_GAME
-    val stickerRes = when {
+    val mainStickerRes = when {
         isGrandStageClear -> R.drawable.sticker_3d_chest
         won -> R.drawable.sticker_3d_crown
         else -> R.drawable.sticker_3d_owl
     }
-    val previewPainter = if (LocalInspectionMode.current) painterResource(stickerRes) else null
+    val unlockStickerRes = R.drawable.sticker_3d_owl
+    val mainPreview = if (LocalInspectionMode.current) painterResource(mainStickerRes) else null
+    val unlockPreview = if (LocalInspectionMode.current) painterResource(unlockStickerRes) else null
 
-    var cardVisible by remember { mutableStateOf(false) }
-    var unlocksVisible by remember { mutableStateOf(false) }
+    var contentVisible by remember { mutableStateOf(false) }
     LaunchedEffect(won, title, stageNumber, earnedScore) {
-        cardVisible = true
-        delay(420L)
-        unlocksVisible = true
+        contentVisible = true
     }
 
-    // Gentle celebration bob for winner 3D sticker or encouraging tilt wobble on try again
-    val infinite = rememberInfiniteTransition(label = "resultAvatar")
-    val avatarBob by infinite.animateFloat(
-        initialValue = if (won) -7f else -2f,
-        targetValue = if (won) 7f else 2f,
+    val infinite = rememberInfiniteTransition(label = "victoryFloat")
+    val bob by infinite.animateFloat(
+        initialValue = if (won) -6f else -2f,
+        targetValue = if (won) 6f else 2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (won) 1250 else 1800, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "avatarBob"
-    )
-    val avatarRot by infinite.animateFloat(
-        initialValue = if (won) -3.5f else -6f,
-        targetValue = if (won) 3.5f else 6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (won) 1500 else 1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "avatarRot"
+        label = "bob"
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f)),
+            .background(
+                if (won) Brush.verticalGradient(
+                    colors = listOf(SkyVictoryTop, SkyVictoryMid, SkyVictoryBottom, MeadowGreen.copy(alpha = 0.25f))
+                ) else Brush.verticalGradient(
+                    colors = listOf(CreamCanvas, IvorySurfaceVariant)
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
-        // Golden rotating sunburst behind the card on victory!
         if (won) {
             GoldenSunburstBackdrop(
-                rayColor = if (isGrandStageClear) AccentViolet.copy(alpha = 0.16f) else MarigoldBright.copy(alpha = 0.22f),
-                glowColor = MarigoldBright.copy(alpha = 0.28f),
-                rayCount = if (isGrandStageClear) 16 else 12
+                rayColor = MarigoldBright.copy(alpha = 0.30f),
+                glowColor = Color.White.copy(alpha = 0.65f),
+                rayCount = 16
             )
         }
 
         AnimatedVisibility(
-            visible = cardVisible,
-            enter = fadeIn(tween(240)) + scaleIn(
-                initialScale = 0.84f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+            visible = contentVisible,
+            enter = fadeIn(tween(220)) + scaleIn(
+                initialScale = 0.9f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 280f)
             )
         ) {
-            Card(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 18.dp)
-                    .widthIn(max = 420.dp),
-                shape = RoundedCornerShape(30.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+                    .fillMaxSize()
+                    .widthIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Column(
+                Text(
+                    text = when {
+                        isGrandStageClear -> "GAME MASTERED!"
+                        won -> "STAGE CLEAR!"
+                        else -> title.uppercase()
+                    },
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (won) GoldDeep else InkOnLight,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Stage $stageNumber of ${GameCatalog.STAGES_PER_GAME}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InkOnLight
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Glowing pearl-framed 3D Crown / Chest / Owl sticker
+                Surface(
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 26.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .size(116.dp)
+                        .graphicsLayer { translationY = bob },
+                    shape = RoundedCornerShape(30.dp),
+                    color = Color.White.copy(alpha = 0.9f),
+                    shadowElevation = 12.dp,
+                    border = BorderStroke(3.dp, Color.White)
                 ) {
-                    // Floating 3D Trophy / Crown / Owl Sticker
-                    Surface(
+                    AsyncImage(
+                        model = mainStickerRes,
+                        contentDescription = if (won) "Victory 3D crown" else "Encouragement 3D owl",
+                        placeholder = mainPreview,
+                        error = mainPreview,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(24.dp))
+                    )
+                }
+
+                // Bright purple gradient LEVEL UP pill!
+                if (leveledUpFromTo != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
                         modifier = Modifier
-                            .size(98.dp)
-                            .graphicsLayer {
-                                translationY = avatarBob
-                                rotationZ = avatarRot
-                            },
-                        shape = RoundedCornerShape(26.dp),
-                        color = when {
-                            isGrandStageClear -> AccentVioletContainer
-                            won -> MarigoldContainer
-                            else -> MaterialTheme.colorScheme.primaryContainer
-                        },
-                        shadowElevation = 10.dp,
-                        border = BorderStroke(3.dp, Color.White)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(listOf(LevelUpPurpleStart, LevelUpPurpleEnd))
+                            )
+                            .padding(horizontal = 18.dp, vertical = 7.dp)
                     ) {
-                        AsyncImage(
-                            model = stickerRes,
-                            contentDescription = when {
-                                isGrandStageClear -> "Grand stage clear 3D treasure chest"
-                                won -> "Victory 3D crown sticker"
-                                else -> "Encouragement 3D owl sticker"
-                            },
-                            placeholder = previewPainter,
-                            error = previewPainter,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Level-up Banner
-                    AnimatedVisibility(
-                        visible = leveledUpFromTo != null,
-                        enter = fadeIn() + scaleIn(
-                            initialScale = 0.7f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                        )
-                    ) {
-                        leveledUpFromTo?.let { (from, to) ->
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = AccentViolet,
-                                shadowElevation = 4.dp,
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MarigoldBright, modifier = Modifier.size(16.dp))
-                                    Text(
-                                        text = "LEVEL UP!  Lv. $from → Lv. $to",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "LEVEL UP!",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Surface(shape = CircleShape, color = Color.White) {
+                                Text(
+                                    text = "Lv. ${leveledUpFromTo.second}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = LevelUpPurpleEnd,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                )
                             }
                         }
                     }
+                }
 
-                    // Staggered animated 3-star victory burst!
-                    if (won) {
-                        AnimatedStarBurstRow(starsEarned = starsEarned, starSize = 36.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
+                if (doubleRewardsApplied) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = CobaltPrimary,
+                        border = BorderStroke(1.2.dp, MarigoldBright)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = MarigoldBright,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "2× XP & COINS BOOSTER APPLIED",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
                     }
+                }
 
-                    Text(
-                        text = when {
-                            isGrandStageClear -> "Game Mastered!"
-                            else -> title
-                        },
-                        style = MaterialTheme.typography.headlineLarge,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Stage $stageNumber of ${GameCatalog.STAGES_PER_GAME}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isGrandStageClear) AccentViolet else MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (won) {
+                    AnimatedStarBurstRow(starsEarned = starsEarned, starSize = 44.dp)
+                } else {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = InkMuted,
                         textAlign = TextAlign.Center
                     )
+                }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                    // Animated Count-Up Rewards Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // 3 Bright White Stat Pills with circular icons matching Image 3
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RewardStatPill(
+                        label = "POINTS",
+                        value = earnedScore,
+                        icon = Icons.Rounded.EmojiEvents,
+                        circleColor = LevelUpPurpleStart,
+                        modifier = Modifier.weight(1f),
+                        delayMs = 140
+                    )
+                    RewardStatPill(
+                        label = "COINS",
+                        value = earnedCoins,
+                        icon = Icons.Rounded.MonetizationOn,
+                        circleColor = MarigoldBright,
+                        modifier = Modifier.weight(1f),
+                        delayMs = 240
+                    )
+                    RewardStatPill(
+                        label = "XP",
+                        value = earnedXp,
+                        icon = Icons.Rounded.Bolt,
+                        circleColor = CobaltPrimary,
+                        modifier = Modifier.weight(1f),
+                        delayMs = 340
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Translucent White Unlock + Primary Progression Card
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color.White.copy(alpha = 0.88f),
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.5.dp, Color.White)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                        val hasUnlock = newlyUnlockedStickers.isNotEmpty() || newlyUnlockedBadges.isNotEmpty()
+                        Text(
+                            text = if (hasUnlock) "NEWLY UNLOCKED!" else if (won) "STAGE REWARD" else "KEEP GOING!",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InkOnLight
+                        )
+
+                        if (won) {
+                            Box(
+                                modifier = Modifier
+                                    .size(78.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(AccentCyanContainer, LevelUpPurpleEnd.copy(alpha = 0.85f))
+                                        )
+                                    )
+                                    .padding(5.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("POINTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                AnimatedCounterText(
-                                    targetValue = earnedScore,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontSizeSp = 19f,
-                                    delayMs = 150
+                                AsyncImage(
+                                    model = unlockStickerRes,
+                                    contentDescription = "Unlocked reward emblem",
+                                    placeholder = unlockPreview,
+                                    error = unlockPreview,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
                                 )
                             }
-                        }
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MarigoldContainer
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("COINS", style = MaterialTheme.typography.labelSmall, color = MarigoldSecondary)
-                                AnimatedCounterText(
-                                    targetValue = earnedCoins,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSizeSp = 19f,
-                                    delayMs = 260
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            color = AccentVioletContainer
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("XP", style = MaterialTheme.typography.labelSmall, color = AccentViolet)
-                                AnimatedCounterText(
-                                    targetValue = earnedXp,
+                            if (hasUnlock) {
+                                val unlockName = (newlyUnlockedStickers + newlyUnlockedBadges).first()
+                                Text(
+                                    text = unlockName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
                                     color = AccentViolet,
-                                    fontSizeSp = 19f,
-                                    delayMs = 370
+                                    textAlign = TextAlign.Center
+                                )
+                            } else {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkMuted,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2
                                 )
                             }
                         }
-                    }
 
-                    // Newly unlocked Stickers & Badges reveal banner
-                    AnimatedVisibility(
-                        visible = unlocksVisible && (newlyUnlockedStickers.isNotEmpty() || newlyUnlockedBadges.isNotEmpty()),
-                        enter = fadeIn(tween(300)) + slideInVertically { it / 2 }
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            newlyUnlockedStickers.forEach { name ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = AccentVioletContainer,
-                                    border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.35f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            text = "NEW 3D STICKER: $name",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AccentViolet
-                                        )
-                                    }
-                                }
+                        if (won && onNextStage != null && stageNumber < GameCatalog.STAGES_PER_GAME) {
+                            Button(
+                                onClick = onNextStage,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("next_stage_button"),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CobaltPrimary,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(
+                                    text = "Next Stage (${stageNumber + 1}/${GameCatalog.STAGES_PER_GAME})",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                             }
-                            newlyUnlockedBadges.forEach { titleBadge ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = EmeraldContainer,
-                                    border = BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.35f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            text = "BADGE UNLOCKED: $titleBadge",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = EmeraldTertiary
-                                        )
-                                    }
-                                }
+                        } else if (isGrandStageClear && nextDifficulty != null && onAdvanceDifficulty != null) {
+                            Button(
+                                onClick = onAdvanceDifficulty,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("next_difficulty_button"),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = LevelUpPurpleStart)
+                            ) {
+                                Icon(Icons.Rounded.TrendingUp, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Level Up → ${nextDifficulty.label}", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = onPlayAgain,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("play_again_button"),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = CobaltPrimary)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Play Again", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                    // Primary Progression Actions
-                    if (won && onNextStage != null && stageNumber < GameCatalog.STAGES_PER_GAME) {
-                        Button(
-                            onClick = onNextStage,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("next_stage_button"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text("Next Stage (${stageNumber + 1}/${GameCatalog.STAGES_PER_GAME})")
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(
+                        onClick = onBack,
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("result_back_button")
+                    ) {
+                        Text("All Games", color = InkOnLight, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
+                    }
+                    if (won) {
+                        TextButton(
                             onClick = onPlayAgain,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("play_again_button"),
-                            shape = RoundedCornerShape(16.dp)
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("play_again_button")
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Replay Stage $stageNumber")
-                        }
-                    } else if (isGrandStageClear && nextDifficulty != null && onAdvanceDifficulty != null) {
-                        Button(
-                            onClick = onAdvanceDifficulty,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("next_difficulty_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
-                        ) {
-                            Icon(Icons.Rounded.TrendingUp, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Level Up → ${nextDifficulty.label} (${nextDifficulty.pointsMultiplier}×)")
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onPlayAgain,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("play_again_button"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Replay Stage $stageNumber")
-                        }
-                    } else {
-                        Button(
-                            onClick = onPlayAgain,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("play_again_button"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Play Again")
+                            Text("Replay", color = InkOnLight, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    TextButton(
+                        onClick = onNextGame,
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("next_game_button")
                     ) {
-                        OutlinedButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("result_back_button"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("All Games")
-                        }
-                        FilledTonalButton(
-                            onClick = onNextGame,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("next_game_button"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Next Game")
-                        }
+                        Text("Next Game", color = CobaltPrimary, fontWeight = FontWeight.Bold, maxLines = 1, fontSize = 13.sp)
                     }
                 }
             }
         }
+
         if (won) {
             ConfettiBurstOverlay(triggerKey = "$title-$stageNumber-$earnedScore")
+        }
+    }
+}
+
+@Composable
+private fun RewardStatPill(
+    label: String,
+    value: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    circleColor: Color,
+    modifier: Modifier = Modifier,
+    delayMs: Int
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, circleColor.copy(alpha = 0.25f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(circleColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(17.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                color = InkMuted,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            AnimatedCounterText(
+                targetValue = value,
+                color = InkOnLight,
+                fontSizeSp = 15f,
+                delayMs = delayMs
+            )
         }
     }
 }

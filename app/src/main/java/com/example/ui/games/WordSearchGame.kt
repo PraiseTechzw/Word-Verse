@@ -1,0 +1,839 @@
+package com.example.ui.games
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.games.Difficulty
+import com.example.games.WordSearchAndHuntBank
+import com.example.ui.theme.CoralError
+import com.example.ui.theme.EmeraldContainer
+import com.example.ui.theme.EmeraldTertiary
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.util.SoundFeedback
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
+import kotlin.random.Random
+
+private val HighlighterPalette = listOf(
+    Color(0xFF2563EB), // Cobalt
+    Color(0xFF10B981), // Emerald
+    Color(0xFFF59E0B), // Marigold
+    Color(0xFFEC4899), // Rose
+    Color(0xFF8B5CF6), // Violet
+    Color(0xFF06B6D4), // Cyan
+    Color(0xFFF97316), // Tangerine
+    Color(0xFF6366F1), // Indigo
+    Color(0xFF84CC16), // Lime
+    Color(0xFFEF4444)  // Coral
+)
+
+private data class FoundWordTrack(
+    val word: String,
+    val cells: List<Pair<Int, Int>>,
+    val color: Color,
+    val animKey: Int
+)
+
+private enum class SearchFeedbackKind { IDLE, DRAG, FOUND, MISS }
+
+private fun straightLinePath(
+    start: Pair<Int, Int>,
+    end: Pair<Int, Int>,
+    boardSize: Int
+): List<Pair<Int, Int>>? {
+    val dr = end.first - start.first
+    val dc = end.second - start.second
+    if (dr == 0 && dc == 0) return listOf(start)
+    if (dr != 0 && dc != 0 && abs(dr) != abs(dc)) return null
+    val steps = maxOf(abs(dr), abs(dc))
+    val sr = dr.sign
+    val sc = dc.sign
+    val out = ArrayList<Pair<Int, Int>>(steps + 1)
+    for (i in 0..steps) {
+        val nr = start.first + sr * i
+        val nc = start.second + sc * i
+        if (nr !in 0 until boardSize || nc !in 0 until boardSize) return null
+        out.add(nr to nc)
+    }
+    return out
+}
+
+private data class GeneratedSearchBoard(
+    val grid: Array<CharArray>,
+    val placedWords: List<String>,
+    val wordPaths: Map<String, List<Pair<Int, Int>>>
+)
+
+private fun generateSearchBoard(
+    size: Int,
+    words: List<String>,
+    directions: List<Pair<Int, Int>>,
+    rngSeed: Int
+): GeneratedSearchBoard {
+    val board = Array(size) { CharArray(size) { ' ' } }
+    val rng = Random(rngSeed)
+    val wordPaths = mutableMapOf<String, List<Pair<Int, Int>>>()
+    val placedWords = mutableListOf<String>()
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    for (raw in words.sortedByDescending { it.length }) {
+        val word = raw.uppercase()
+        if (word.length > size) continue
+        var placed = false
+        val shuffledDirs = directions.shuffled(rng)
+        for (attempt in 0 until 120) {
+            val (dr, dc) = shuffledDirs[attempt % shuffledDirs.size]
+            val rMin = if (dr < 0) word.length - 1 else 0
+            val rMax = if (dr > 0) size - word.length else size - 1
+            val cMin = if (dc < 0) word.length - 1 else 0
+            val cMax = if (dc > 0) size - word.length else size - 1
+            if (rMax < rMin || cMax < cMin) continue
+            val startR = if (rMax == rMin) rMin else rng.nextInt(rMin, rMax + 1)
+            val startC = if (cMax == cMin) cMin else rng.nextInt(cMin, cMax + 1)
+            val cells = word.indices.map { i -> (startR + dr * i) to (startC + dc * i) }
+            val fits = cells.withIndex().all { (i, rc) ->
+                val cur = board[rc.first][rc.second]
+                cur == ' ' || cur == word[i]
+            }
+            if (fits) {
+                cells.forEachIndexed { i, rc -> board[rc.first][rc.second] = word[i] }
+                wordPaths[word] = cells
+                placedWords.add(word)
+                placed = true
+                break
+            }
+        }
+        if (!placed) {
+            // Deterministic non-clobbering scan
+            outer@ for ((dr, dc) in directions) {
+                for (r in 0 until size) {
+                    for (c in 0 until size) {
+                        val endR = r + dr * (word.length - 1)
+                        val endC = c + dc * (word.length - 1)
+                        if (endR !in 0 until size || endC !in 0 until size) continue
+                        val cells = word.indices.map { i -> (r + dr * i) to (c + dc * i) }
+                        val fits = cells.withIndex().all { (i, rc) ->
+                            val cur = board[rc.first][rc.second]
+                            cur == ' ' || cur == word[i]
+                        }
+                        if (fits) {
+                            cells.forEachIndexed { i, rc -> board[rc.first][rc.second] = word[i] }
+                            wordPaths[word] = cells
+                            placedWords.add(word)
+                            break@outer
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (r in 0 until size) {
+        for (c in 0 until size) {
+            if (board[r][c] == ' ') board[r][c] = alphabet[rng.nextInt(alphabet.length)]
+        }
+    }
+    return GeneratedSearchBoard(board, placedWords, wordPaths)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WordSearchGameScreen(
+    difficulty: Difficulty = Difficulty.BEGINNER,
+    stageNumber: Int = 1,
+    seed: Int,
+    onScoreDelta: (Int) -> Unit,
+    onFinish: (rawScore: Int, won: Boolean, subtitle: String) -> Unit,
+    onExposeHintContext: (String) -> Unit = {}
+) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    var selectedCategoryIdx by remember(seed) {
+        mutableIntStateOf(seed.mod(WordSearchAndHuntBank.searchCategories.size))
+    }
+    var boardNonce by remember(seed, difficulty, stageNumber) { mutableIntStateOf(0) }
+
+    val level = remember(selectedCategoryIdx, difficulty, stageNumber, seed, boardNonce) {
+        WordSearchAndHuntBank.buildSearchLevel(
+            categoryIndex = selectedCategoryIdx,
+            difficulty = difficulty,
+            stageNumber = stageNumber,
+            seed = seed + boardNonce * 101
+        )
+    }
+    val size = level.gridSize
+    val generated = remember(level, boardNonce) {
+        generateSearchBoard(
+            size = level.gridSize,
+            words = level.targetWords,
+            directions = level.directions,
+            rngSeed = seed + selectedCategoryIdx * 43 + boardNonce * 79 + stageNumber * 13
+        )
+    }
+    val board = generated.grid
+    val targetWords = generated.placedWords
+    val wordPaths = generated.wordPaths
+
+    var selectedCells by remember(generated) { mutableStateOf(listOf<Pair<Int, Int>>()) }
+    var dragStartCell by remember(generated) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var foundTracks by remember(generated) { mutableStateOf(listOf<FoundWordTrack>()) }
+    val foundWordSet = remember(foundTracks) { foundTracks.map { it.word }.toSet() }
+    val foundWordColors = remember(foundTracks) { foundTracks.associate { it.word to it.color } }
+    var hintCell by remember(generated) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var hintCountUsed by remember(generated) { mutableIntStateOf(0) }
+
+    var previewText by remember(generated) { mutableStateOf("") }
+    var feedbackKind by remember(generated) { mutableStateOf(SearchFeedbackKind.IDLE) }
+    val shakeOffset = remember { Animatable(0f) }
+    val popScale = remember { Animatable(1f) }
+    var finishedSent by remember(generated) { mutableStateOf(false) }
+
+    // Continuous pulse for hinted cell
+    val infinite = rememberInfiniteTransition(label = "hintPulse")
+    val hintPulse by infinite.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "hintPulseVal"
+    )
+
+    // Expose live hint context to global smart hint button
+    LaunchedEffect(targetWords, foundWordSet, level.category) {
+        val next = targetWords.firstOrNull { it !in foundWordSet }
+        if (next != null) {
+            val first = wordPaths[next]?.firstOrNull()
+            val rowHint = first?.let { "row ${it.first + 1}, col ${it.second + 1}" } ?: "the grid"
+            onExposeHintContext(
+                "Category ${level.category.title} (${level.tierLabel}). Look for '$next' starting near $rowHint."
+            )
+        }
+    }
+
+    // Track per-word sweep animation progress
+    val trackProgress = remember(generated) { mutableStateMapOf<String, Float>() }
+    LaunchedEffect(foundTracks.size) {
+        foundTracks.lastOrNull()?.let { latest ->
+            val anim = Animatable(0f)
+            anim.animateTo(1f, tween(340, easing = FastOutSlowInEasing)) {
+                trackProgress[latest.word] = value
+            }
+        }
+    }
+
+    // Clear transient FOUND / MISS feedback banner after a short beat
+    LaunchedEffect(feedbackKind, previewText) {
+        if (feedbackKind == SearchFeedbackKind.FOUND || feedbackKind == SearchFeedbackKind.MISS) {
+            delay(1100L)
+            if (selectedCells.isEmpty()) {
+                feedbackKind = SearchFeedbackKind.IDLE
+                previewText = ""
+            }
+        }
+    }
+
+    fun triggerShake() {
+        scope.launch {
+            shakeOffset.snapTo(0f)
+            val seq = listOf(-14f, 14f, -10f, 10f, -5f, 0f)
+            seq.forEach { target -> shakeOffset.animateTo(target, tween(45)) }
+        }
+    }
+
+    fun triggerPop() {
+        scope.launch {
+            popScale.snapTo(0.92f)
+            popScale.animateTo(1.08f, spring(dampingRatio = 0.45f, stiffness = 500f))
+            popScale.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 400f))
+        }
+    }
+
+    fun tryMatch(clearOnMiss: Boolean): Boolean {
+        if (selectedCells.isEmpty()) return false
+        val selWord = selectedCells.map { board[it.first][it.second] }.joinToString("")
+        val revWord = selWord.reversed()
+        val matchedWord = targetWords.firstOrNull { (it == selWord || it == revWord) && it !in foundWordSet }
+        if (matchedWord != null) {
+            SoundFeedback.correct(view)
+            val trackColor = HighlighterPalette[foundTracks.size % HighlighterPalette.size]
+            val pts = 30 + matchedWord.length * 8 + when (difficulty) {
+                Difficulty.BEGINNER -> 0
+                Difficulty.INTERMEDIATE -> 15
+                Difficulty.EXPERT -> 30
+            }
+            val canonicalPath = selectedCells.toList()
+            trackProgress[matchedWord] = 0f
+            foundTracks = foundTracks + FoundWordTrack(
+                word = matchedWord,
+                cells = canonicalPath,
+                color = trackColor,
+                animKey = foundTracks.size
+            )
+            if (hintCell != null && wordPaths[matchedWord]?.contains(hintCell) == true) {
+                hintCell = null
+            }
+            selectedCells = emptyList()
+            previewText = "+$pts  $matchedWord!"
+            feedbackKind = SearchFeedbackKind.FOUND
+            triggerPop()
+            onScoreDelta(pts)
+
+            if (foundTracks.size >= targetWords.size && !finishedSent) {
+                finishedSent = true
+                scope.launch {
+                    delay(520L)
+                    val bonus = (targetWords.size * 35 + size * 10 - hintCountUsed * 15).coerceAtLeast(100)
+                    onFinish(
+                        bonus,
+                        true,
+                        "Found all ${targetWords.size} ${level.category.title} words on ${size}×${size}!"
+                    )
+                }
+            }
+            return true
+        }
+        if (clearOnMiss && selectedCells.size >= 2) {
+            SoundFeedback.wrong(view)
+            previewText = "$selWord — try again"
+            feedbackKind = SearchFeedbackKind.MISS
+            triggerShake()
+            selectedCells = emptyList()
+        }
+        return false
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val isCompact = maxWidth < 360.dp
+        val contentMaxW = maxWidth.coerceAtMost(560.dp)
+        val screenPad = if (isCompact) 8.dp else 14.dp
+        val cardPad = if (size >= 9 || isCompact) 7.dp else 11.dp
+        val cellGap = when {
+            size >= 10 -> 2.dp
+            size >= 8 -> 3.dp
+            isCompact -> 3.dp
+            else -> 5.dp
+        }
+        val gridCellSize = ((contentMaxW - screenPad * 2 - cardPad * 2 - cellGap * (size - 1)) / size)
+            .coerceIn(26.dp, 48.dp)
+        val cellFont = when {
+            gridCellSize < 30.dp -> 12.sp
+            gridCellSize < 36.dp -> 14.sp
+            gridCellSize < 42.dp -> 16.sp
+            else -> 18.sp
+        }
+        val cellPx = with(density) { gridCellSize.toPx() }
+        val gapPx = with(density) { cellGap.toPx() }
+        val stridePx = cellPx + gapPx
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val activeColor = HighlighterPalette[foundTracks.size % HighlighterPalette.size]
+
+        fun offsetToCell(pos: Offset): Pair<Int, Int>? {
+            val col = (pos.x / stridePx).toInt()
+            val row = (pos.y / stridePx).toInt()
+            if (row !in 0 until size || col !in 0 until size) return null
+            return row to col
+        }
+
+        fun cellCenter(rc: Pair<Int, Int>): Offset = Offset(
+            x = rc.second * stridePx + cellPx / 2f,
+            y = rc.first * stridePx + cellPx / 2f
+        )
+
+        Column(
+            modifier = Modifier
+                .width(contentMaxW)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = screenPad, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Scrollable Category Picker Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WordSearchAndHuntBank.searchCategories.forEachIndexed { idx, cat ->
+                    val isSelected = idx == selectedCategoryIdx
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                if (selectedCategoryIdx != idx) {
+                                    SoundFeedback.tap(view)
+                                    selectedCategoryIdx = idx
+                                    boardNonce = 0
+                                }
+                            }
+                            .testTag("search_cat_${cat.id}"),
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isSelected) primaryColor else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.2.dp,
+                            if (isSelected) primaryColor else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(cat.emoji, fontSize = 14.sp)
+                            Text(
+                                text = cat.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Difficulty + Progress Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "${level.category.emoji} ${level.tierLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = "${foundWordSet.size} / ${targetWords.size} Found",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (foundWordSet.size == targetWords.size) EmeraldTertiary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { foundWordSet.size.toFloat() / targetWords.size.coerceAtLeast(1) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = EmeraldTertiary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Animated Floating Word Preview Pill
+            val pillBg by animateColorAsState(
+                when (feedbackKind) {
+                    SearchFeedbackKind.FOUND -> EmeraldTertiary
+                    SearchFeedbackKind.MISS -> CoralError
+                    SearchFeedbackKind.DRAG -> activeColor
+                    SearchFeedbackKind.IDLE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                },
+                label = "searchPillBg"
+            )
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .graphicsLayer {
+                        translationX = shakeOffset.value
+                        scaleX = popScale.value
+                        scaleY = popScale.value
+                    },
+                shape = RoundedCornerShape(19.dp),
+                color = pillBg
+            ) {
+                val pillLabel = when {
+                    selectedCells.isNotEmpty() -> selectedCells.joinToString(" ") { board[it.first][it.second].toString() }
+                    previewText.isNotEmpty() -> previewText
+                    level.allowReverse -> "Swipe → ↓ ↘ or ← ↑ backwards"
+                    level.allowDiagonal -> "Swipe across, down or diagonally"
+                    else -> "Swipe across letters to highlight words"
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = pillLabel,
+                        fontFamily = if (selectedCells.isNotEmpty() || feedbackKind == SearchFeedbackKind.FOUND)
+                            JetBrainsMonoFontFamily else MaterialTheme.typography.labelMedium.fontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (selectedCells.isNotEmpty() || feedbackKind == SearchFeedbackKind.FOUND) 15.sp else 12.sp,
+                        color = if (feedbackKind == SearchFeedbackKind.IDLE)
+                            MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Main Word Search Grid Card with Multi-Color Highlighter Capsules
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(cardPad)
+                        .pointerInput(board, targetWords, foundWordSet) {
+                            detectDragGestures(
+                                onDragStart = { startOffset ->
+                                    val cell = offsetToCell(startOffset) ?: return@detectDragGestures
+                                    dragStartCell = cell
+                                    selectedCells = listOf(cell)
+                                    feedbackKind = SearchFeedbackKind.DRAG
+                                    previewText = board[cell.first][cell.second].toString()
+                                    SoundFeedback.tap(view)
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val start = dragStartCell ?: return@detectDragGestures
+                                    val hovered = offsetToCell(change.position) ?: return@detectDragGestures
+                                    val line = straightLinePath(start, hovered, size)
+                                    if (line != null && line != selectedCells) {
+                                        selectedCells = line
+                                        feedbackKind = SearchFeedbackKind.DRAG
+                                        previewText = line.joinToString("") { board[it.first][it.second].toString() }
+                                        SoundFeedback.tap(view)
+                                    }
+                                },
+                                onDragEnd = {
+                                    dragStartCell = null
+                                    if (!tryMatch(clearOnMiss = true)) {
+                                        if (selectedCells.size == 1) {
+                                            feedbackKind = SearchFeedbackKind.DRAG
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    dragStartCell = null
+                                    selectedCells = emptyList()
+                                    feedbackKind = SearchFeedbackKind.IDLE
+                                    previewText = ""
+                                }
+                            )
+                        }
+                ) {
+                    // Underlying letter tiles
+                    Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
+                        for (r in 0 until size) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                                for (c in 0 until size) {
+                                    val rc = r to c
+                                    val isSelected = rc in selectedCells
+                                    val isHinted = hintCell == rc
+                                    val cellScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 1.09f else 1f,
+                                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                                        label = "cellScale"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(gridCellSize)
+                                            .scale(cellScale)
+                                            .clip(RoundedCornerShape(if (size >= 9) 6.dp else 9.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f))
+                                            .clickable {
+                                                SoundFeedback.tap(view)
+                                                selectedCells = if (isSelected) selectedCells - rc else selectedCells + rc
+                                                feedbackKind = if (selectedCells.isEmpty()) SearchFeedbackKind.IDLE else SearchFeedbackKind.DRAG
+                                                tryMatch(clearOnMiss = false)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = board[r][c].toString(),
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = cellFont,
+                                            color = when {
+                                                isSelected -> Color.Transparent
+                                                isHinted -> Color(0xFFB45309)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Animated multi-color highlighter capsules drawn over the board (with crisp translucent fill)
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        foundTracks.forEach { track ->
+                            if (track.cells.isNotEmpty()) {
+                                val start = cellCenter(track.cells.first())
+                                val end = cellCenter(track.cells.last())
+                                val p = trackProgress[track.word] ?: 1f
+                                val animatedEnd = Offset(
+                                    x = start.x + (end.x - start.x) * p,
+                                    y = start.y + (end.y - start.y) * p
+                                )
+                                drawLine(
+                                    color = track.color.copy(alpha = 0.30f),
+                                    start = start,
+                                    end = animatedEnd,
+                                    strokeWidth = cellPx * 0.84f,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = track.color.copy(alpha = 0.68f),
+                                    start = start,
+                                    end = animatedEnd,
+                                    strokeWidth = 2.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+
+                        // Pulsing golden hint ring
+                        hintCell?.let { hc ->
+                            val c = cellCenter(hc)
+                            drawCircle(
+                                color = Color(0xFFF59E0B).copy(alpha = 0.32f * hintPulse),
+                                radius = cellPx * 0.50f,
+                                center = c
+                            )
+                            drawCircle(
+                                color = Color(0xFFD97706),
+                                radius = cellPx * 0.46f * hintPulse,
+                                center = c,
+                                style = Stroke(width = 2.5.dp.toPx())
+                            )
+                        }
+
+                        // Live dragging highlighter capsule
+                        if (selectedCells.isNotEmpty()) {
+                            val start = cellCenter(selectedCells.first())
+                            val end = cellCenter(selectedCells.last())
+                            drawLine(
+                                color = activeColor.copy(alpha = 0.36f),
+                                start = start,
+                                end = end,
+                                strokeWidth = cellPx * 0.88f,
+                                cap = StrokeCap.Round
+                            )
+                            drawCircle(
+                                color = activeColor.copy(alpha = 0.72f),
+                                radius = cellPx * 0.44f,
+                                center = end,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    }
+
+                    // Crisp high-contrast letters layer specifically for actively dragged cells
+                    if (selectedCells.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
+                            for (r in 0 until size) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                                    for (c in 0 until size) {
+                                        val isSelected = (r to c) in selectedCells
+                                        Box(
+                                            modifier = Modifier.size(gridCellSize),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Text(
+                                                    text = board[r][c].toString(),
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    fontWeight = FontWeight.Black,
+                                                    fontSize = cellFont,
+                                                    color = activeColor
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Word Checklist Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        targetWords.forEach { w ->
+                            val foundCol = foundWordColors[w]
+                            val done = foundCol != null
+                            val chipBg by animateColorAsState(
+                                if (done) foundCol!!.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                label = "wordChipBg"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = chipBg,
+                                border = BorderStroke(
+                                    width = if (done) 1.5.dp else 1.dp,
+                                    color = if (done) foundCol!! else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (done) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = "Found",
+                                            tint = foundCol!!,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = w,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = if (isCompact) 11.sp else 12.sp,
+                                        textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                                        color = if (done) foundCol!! else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Action Buttons Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        selectedCells = emptyList()
+                        feedbackKind = SearchFeedbackKind.IDLE
+                        previewText = ""
+                    },
+                    modifier = Modifier.weight(0.9f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Rounded.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Clear", maxLines = 1, fontSize = 13.sp)
+                }
+                Button(
+                    onClick = {
+                        val remaining = targetWords.firstOrNull { it !in foundWordSet }
+                        val start = remaining?.let { wordPaths[it]?.firstOrNull() }
+                        if (start != null) {
+                            SoundFeedback.tap(view)
+                            hintCell = start
+                            hintCountUsed += 1
+                            previewText = "Hint: Look for '$remaining' at pulsing ring"
+                            feedbackKind = SearchFeedbackKind.DRAG
+                        }
+                    },
+                    modifier = Modifier.weight(1.2f).heightIn(min = 48.dp).testTag("search_hint_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Hint", maxLines = 1, fontSize = 13.sp)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        SoundFeedback.tap(view)
+                        boardNonce += 1
+                    },
+                    modifier = Modifier.weight(0.9f).heightIn(min = 48.dp).testTag("search_new_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("New", maxLines = 1, fontSize = 13.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
