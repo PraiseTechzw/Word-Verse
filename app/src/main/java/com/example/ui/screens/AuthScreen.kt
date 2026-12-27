@@ -112,7 +112,7 @@ fun AuthScreen(
                     )
 
                     Text(
-                        text = "90 word games & 900 stages.\nPlay offline or sync your progress.",
+                        text = "90 word games & 9,000 stages.\nPlay offline or sync your progress.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = InkMuted,
                         textAlign = TextAlign.Center

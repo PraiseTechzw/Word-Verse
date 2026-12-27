@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.firebase.AiRiddleChallenge
 import com.example.firebase.WordAiRepository
+import com.example.games.AntiRepeatDeck
 import com.example.games.Difficulty
 import com.example.games.GameDefinition
 import com.example.games.WordBank
@@ -79,10 +80,20 @@ fun QuizChoiceGameScreen(
     val isFourPics = game.quizKind == "fourpics"
     val baseItems = remember(game, seed) {
         if (isFourPics) emptyList()
-        else WordBank.quizForKind(game.quizKind).shuffled(Random(seed)).take(5)
+        else AntiRepeatDeck.pickBatch(
+            pool = WordBank.quizForKind(game.quizKind),
+            startIndex = seed * 5,
+            count = 5,
+            deckSalt = 911 + game.number * 19
+        ).map { item -> item.copy(options = item.options.distinct().shuffled(Random(seed + item.answer.hashCode()))) }
     }
     val fourPicItems = remember(game, seed) {
-        if (isFourPics) WordBank.fourPicsPool.shuffled(Random(seed)).take(4) else emptyList()
+        if (isFourPics) AntiRepeatDeck.pickBatch(
+            pool = WordBank.fourPicsPool,
+            startIndex = seed * 4,
+            count = 4,
+            deckSalt = 1237 + game.number * 23
+        ) else emptyList()
     }
 
     var currentIndex by remember(seed, game.number) { mutableIntStateOf(0) }

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.games.AntiRepeatDeck
 import com.example.games.Difficulty
 import com.example.games.WordBank
 import com.example.ui.theme.*
@@ -81,7 +82,10 @@ fun WordleGameScreen(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val pool = if (difficulty == Difficulty.EXPERT) WordBank.wordle6Words else WordBank.wordle5Words
-    val target = remember(seed, difficulty) { pool[seed % pool.size].uppercase() }
+    val target = remember(seed, difficulty) {
+        val salt = if (difficulty == Difficulty.EXPERT) 607 else 503
+        AntiRepeatDeck.pick(pool, index = seed, deckSalt = salt).uppercase()
+    }
     val wordLen = target.length
     val maxAttempts = 6
 
@@ -446,8 +450,10 @@ fun ScrambleGameScreen(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val pool = remember(difficulty, seed) {
-        val list = WordBank.scramblePool[difficulty] ?: WordBank.scramblePool.getValue(Difficulty.BEGINNER)
-        list.shuffled(Random(seed)).take(3)
+        val primary = WordBank.scramblePool[difficulty] ?: WordBank.scramblePool.getValue(Difficulty.BEGINNER)
+        val combined = (primary + WordBank.scramblePool.values.flatten()).distinctBy { it.first }
+        val activePool = if (combined.size >= 30) combined else primary
+        AntiRepeatDeck.pickBatch(activePool, startIndex = seed * 3, count = 3, deckSalt = 811 + difficulty.ordinal * 31)
     }
     var roundIndex by remember(seed, difficulty) { mutableIntStateOf(0) }
     var totalRawScore by remember(seed, difficulty) { mutableIntStateOf(0) }

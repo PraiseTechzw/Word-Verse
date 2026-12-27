@@ -165,5 +165,48 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(entryId) && entryId == request.auth.uid;
     }
+
+    function isValidTournamentEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.tournamentId is string && data.tournamentId.size() >= 1 && data.tournamentId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.avatarInitial is string && data.avatarInitial.size() >= 1 && data.avatarInitial.size() <= 2 &&
+        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 10000000 &&
+        data.runs is int && data.runs >= 1 && data.runs <= 10000 &&
+        data.wins is int && data.wins >= 0 && data.wins <= 10000 &&
+        data.gameNumber is int && data.gameNumber >= 1 && data.gameNumber <= 90 &&
+        data.visible is bool;
+    }
+
+    match /tournaments/{tournamentId}/entries/{userId} {
+      allow get: if isSignedIn() && isValidId(tournamentId) && isValidId(userId) &&
+        (userId == request.auth.uid || existing().visible == true);
+      allow list: if isSignedIn() && isValidId(tournamentId) && existing().visible == true;
+
+      allow create: if isSignedIn() &&
+        isValidId(tournamentId) &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        incoming().userId == request.auth.uid &&
+        incoming().tournamentId == tournamentId &&
+        incoming().keys().hasAll(['userId', 'tournamentId', 'displayName', 'avatarInitial', 'bestScore', 'runs', 'wins', 'gameNumber', 'visible', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'tournamentId', 'displayName', 'avatarInitial', 'bestScore', 'runs', 'wins', 'gameNumber', 'visible', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidTournamentEntry(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(tournamentId) &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidTournamentEntry(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().tournamentId == existing().tournamentId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarInitial', 'bestScore', 'runs', 'wins', 'gameNumber', 'visible', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(tournamentId) && isValidId(userId) && userId == request.auth.uid;
+    }
   }
 }

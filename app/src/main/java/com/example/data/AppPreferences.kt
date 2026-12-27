@@ -24,6 +24,8 @@ data class ExtraSettingsState(
     val unlockedTileSkins: Set<String> = setOf("classic"),
     val activeAvatarId: String = "initial",
     val unlockedAvatars: Set<String> = setOf("initial"),
+    val activeAppIconId: String = "classic",
+    val unlockedAppIcons: Set<String> = setOf("classic"),
     val dailyChallengeCompletedDate: String = "",
     val onboardingCompleted: Boolean = false
 )
@@ -67,6 +69,8 @@ class AppPreferences(context: Context) {
         unlockedTileSkins = parseCsvSet(prefs.getString(KEY_UNLOCKED_TILE_SKINS, "classic"), "classic"),
         activeAvatarId = prefs.getString(KEY_ACTIVE_AVATAR, "initial") ?: "initial",
         unlockedAvatars = parseCsvSet(prefs.getString(KEY_UNLOCKED_AVATARS, "initial"), "initial"),
+        activeAppIconId = prefs.getString(KEY_ACTIVE_APP_ICON, "classic") ?: "classic",
+        unlockedAppIcons = parseCsvSet(prefs.getString(KEY_UNLOCKED_APP_ICONS, "classic"), "classic"),
         dailyChallengeCompletedDate = prefs.getString(KEY_DAILY_CHALLENGE_DATE, "") ?: "",
         onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
     )
@@ -192,6 +196,21 @@ class AppPreferences(context: Context) {
         _state.value = readState()
     }
 
+    fun unlockAndSelectAppIcon(iconId: String) {
+        val next = readState().unlockedAppIcons + iconId
+        prefs.edit()
+            .putString(KEY_UNLOCKED_APP_ICONS, next.joinToString(","))
+            .putString(KEY_ACTIVE_APP_ICON, iconId)
+            .apply()
+        _state.value = readState()
+    }
+
+    fun selectAppIcon(iconId: String) {
+        if (iconId !in readState().unlockedAppIcons) return
+        prefs.edit().putString(KEY_ACTIVE_APP_ICON, iconId).apply()
+        _state.value = readState()
+    }
+
     fun markDailyChallengeCompleted(dateIso: String) {
         prefs.edit().putString(KEY_DAILY_CHALLENGE_DATE, dateIso).apply()
         _state.value = readState()
@@ -293,6 +312,8 @@ class AppPreferences(context: Context) {
         const val KEY_UNLOCKED_TILE_SKINS = "unlocked_tile_skins_csv"
         const val KEY_ACTIVE_AVATAR = "active_avatar_id"
         const val KEY_UNLOCKED_AVATARS = "unlocked_avatars_csv"
+        const val KEY_ACTIVE_APP_ICON = "active_app_icon_id"
+        const val KEY_UNLOCKED_APP_ICONS = "unlocked_app_icons_csv"
         const val KEY_DAILY_CHALLENGE_DATE = "daily_challenge_completed_date"
         const val KEY_ONBOARDING_DONE = "onboarding_completed"
     }

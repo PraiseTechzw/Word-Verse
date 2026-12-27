@@ -240,6 +240,7 @@ fun AchievementsHeroBanner(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val ringPrimary = MaterialTheme.colorScheme.primary
                         Box(
                             modifier = Modifier.size(60.dp),
                             contentAlignment = Alignment.Center
@@ -258,7 +259,7 @@ fun AchievementsHeroBanner(
                                 )
                                 drawArc(
                                     brush = Brush.sweepGradient(
-                                        colors = listOf(CobaltPrimary, MarigoldBright, GoldDeep, CobaltPrimary)
+                                        colors = listOf(ringPrimary, MarigoldBright, GoldDeep, ringPrimary)
                                     ),
                                     startAngle = -90f,
                                     sweepAngle = 360f * animatedSweep,
@@ -327,7 +328,7 @@ fun AchievementsHeroBanner(
                     if (onOpenTrophyHall != null) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = CobaltPrimary
+                            color = MaterialTheme.colorScheme.primary
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -444,7 +445,7 @@ fun HomeAchievementsBannerCard(
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(CreamWarmPill)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Box(
                         modifier = Modifier
@@ -453,7 +454,7 @@ fun HomeAchievementsBannerCard(
                             .clip(RoundedCornerShape(50))
                             .background(
                                 Brush.horizontalGradient(
-                                    colors = listOf(CobaltPrimary, MarigoldBright)
+                                    colors = listOf(MaterialTheme.colorScheme.primary, MarigoldBright)
                                 )
                             )
                     )
@@ -468,7 +469,7 @@ fun HomeAchievementsBannerCard(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = "Open achievements",
-                tint = CobaltPrimary,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp)
             )
         }

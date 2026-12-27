@@ -127,15 +127,16 @@ fun GameHeaderBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val stageTier = GameCatalog.stageTierFor(stageNumber)
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = game.category.container
+                            color = stageTier.container
                         ) {
                             Text(
-                                text = "S$stageNumber/${GameCatalog.STAGES_PER_GAME} • ${difficulty.label}",
+                                text = "S$stageNumber/${GameCatalog.STAGES_PER_GAME} • ${stageTier.label} ${stageTier.multiplierText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = game.category.accent,
+                                color = stageTier.accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -659,6 +660,9 @@ fun GameResultCard(
                         }
 
                         if (won && onNextStage != null && stageNumber < GameCatalog.STAGES_PER_GAME) {
+                            val nextStage = stageNumber + 1
+                            val nextTier = GameCatalog.stageTierFor(nextStage)
+                            val tierPromoted = GameCatalog.isTierPromotion(stageNumber, nextStage)
                             Button(
                                 onClick = onNextStage,
                                 modifier = Modifier
@@ -667,12 +671,16 @@ fun GameResultCard(
                                     .testTag("next_stage_button"),
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = CobaltPrimary,
+                                    containerColor = if (tierPromoted) nextTier.accent else CobaltPrimary,
                                     contentColor = Color.White
                                 )
                             ) {
                                 Text(
-                                    text = "Next Stage (${stageNumber + 1}/${GameCatalog.STAGES_PER_GAME})",
+                                    text = if (tierPromoted) {
+                                        "Advance to ${nextTier.label} (Stage $nextStage)"
+                                    } else {
+                                        "Next Stage ($nextStage/${GameCatalog.STAGES_PER_GAME})"
+                                    },
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))

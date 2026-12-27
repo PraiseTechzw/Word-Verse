@@ -48,10 +48,21 @@ data class AvatarOption(
     val ringColor: Color
 )
 
+data class AppIconOption(
+    val id: String,
+    val name: String,
+    val tagline: String,
+    val costCoins: Int,
+    @param:DrawableRes val drawableRes: Int,
+    val frameColor: Color,
+    val badgeLabel: String
+)
+
 object CosmeticsCatalog {
     const val DEFAULT_THEME_ID = "classic"
     const val DEFAULT_TILE_SKIN_ID = "classic"
     const val DEFAULT_AVATAR_ID = "initial"
+    const val DEFAULT_APP_ICON_ID = "classic"
 
     val themes: List<AppThemeOption> = listOf(
         AppThemeOption(
@@ -274,6 +285,83 @@ object CosmeticsCatalog {
             bgStart = Color(0xFFD1FAE5),
             bgEnd = Color(0xFFFEF3C7),
             ringColor = Color(0xFF059669)
+        ),
+        AvatarOption(
+            id = "crystal_ai",
+            name = "Prism Bot",
+            tagline = "Holographic AI word companion",
+            costCoins = 280,
+            drawableRes = R.drawable.game_3d_ai,
+            bgStart = Color(0xFFE0F2FE),
+            bgEnd = Color(0xFFEDE9FE),
+            ringColor = Color(0xFF0284C7)
+        ),
+        AvatarOption(
+            id = "diamond_king",
+            name = "Diamond Crown",
+            tagline = "Apex prestige of the leaderboard",
+            costCoins = 340,
+            drawableRes = R.drawable.ach_3d_diamond,
+            bgStart = Color(0xFFEDE9FE),
+            bgEnd = Color(0xFFCFFAFE),
+            ringColor = Color(0xFF7C3AED)
+        )
+    )
+
+    val appIcons: List<AppIconOption> = listOf(
+        AppIconOption(
+            id = "classic",
+            name = "Sunlit Classic",
+            tagline = "Signature WordVerse emblem",
+            costCoins = 0,
+            drawableRes = R.drawable.ic_wordverse_fg,
+            frameColor = Color(0xFF2953E5),
+            badgeLabel = "DEFAULT"
+        ),
+        AppIconOption(
+            id = "scholar_owl",
+            name = "Scholar Owl",
+            tagline = "Cute 3D mascot edition",
+            costCoins = 160,
+            drawableRes = R.drawable.sticker_3d_owl,
+            frameColor = Color(0xFF38BDF8),
+            badgeLabel = "CUTE"
+        ),
+        AppIconOption(
+            id = "crystal_ai",
+            name = "Prism Bot",
+            tagline = "Glowing holographic AI style",
+            costCoins = 220,
+            drawableRes = R.drawable.game_3d_ai,
+            frameColor = Color(0xFF0284C7),
+            badgeLabel = "RARE"
+        ),
+        AppIconOption(
+            id = "arena_gold",
+            name = "Arena Cup",
+            tagline = "Championship sunset icon",
+            costCoins = 260,
+            drawableRes = R.drawable.game_3d_arena,
+            frameColor = Color(0xFFEA580C),
+            badgeLabel = "PRO"
+        ),
+        AppIconOption(
+            id = "sky_world",
+            name = "Sky Kingdom",
+            tagline = "Floating 3D puzzle isle",
+            costCoins = 300,
+            drawableRes = R.drawable.img_onboard_world_1798364910459,
+            frameColor = Color(0xFF059669),
+            badgeLabel = "EPIC"
+        ),
+        AppIconOption(
+            id = "royal_trophy",
+            name = "Legend Trophy",
+            tagline = "Prestigious royal violet cup",
+            costCoins = 360,
+            drawableRes = R.drawable.img_onboard_trophy_1798364911489,
+            frameColor = Color(0xFF6D28D9),
+            badgeLabel = "LEGEND"
         )
     )
 
@@ -285,4 +373,7 @@ object CosmeticsCatalog {
 
     fun avatarById(id: String): AvatarOption =
         avatars.firstOrNull { it.id == id } ?: avatars.first()
+
+    fun appIconById(id: String): AppIconOption =
+        appIcons.firstOrNull { it.id == id } ?: appIcons.first()
 }

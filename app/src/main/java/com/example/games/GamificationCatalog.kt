@@ -105,30 +105,52 @@ object GamificationCatalog {
             rarity = "EPIC",
             accent = AccentCyan,
             container = AccentCyanContainer,
-            drawableRes = null,
+            drawableRes = R.drawable.game_3d_ai,
             fallbackIcon = Icons.Rounded.AutoAwesome
         ),
         StickerItem(
             id = "sticker_emerald_star",
-            title = "Star Sprinter",
-            subtitle = "Sparkling emblem for sharp streaks",
+            title = "Diamond Crown",
+            subtitle = "Crystalline emblem for sharp streaks",
             unlockHint = "Earn 10+ campaign stars",
             rarity = "RARE",
             accent = EmeraldTertiary,
             container = EmeraldContainer,
-            drawableRes = null,
+            drawableRes = R.drawable.ach_3d_diamond,
             fallbackIcon = Icons.Rounded.Stars
         ),
         StickerItem(
             id = "sticker_arena_shield",
-            title = "Arena Shield",
+            title = "Arena Cup",
             subtitle = "Symbol of competitive word mastery",
             unlockHint = "Play 5 rounds across any game",
             rarity = "EPIC",
             accent = AccentCoral,
             container = AccentCoralContainer,
-            drawableRes = null,
+            drawableRes = R.drawable.game_3d_arena,
             fallbackIcon = Icons.Rounded.Shield
+        ),
+        StickerItem(
+            id = "sticker_sky_island",
+            title = "Sky Kingdom",
+            subtitle = "Floating isle of 9,000 word stages",
+            unlockHint = "Buy in Shop or spin the Lucky Wheel",
+            rarity = "LEGENDARY",
+            accent = CobaltPrimary,
+            container = CobaltContainer,
+            drawableRes = R.drawable.img_onboard_world_1798364910459,
+            fallbackIcon = Icons.Rounded.Public
+        ),
+        StickerItem(
+            id = "sticker_chime_notes",
+            title = "Melody Tiles",
+            subtitle = "Musical chimes of a combo master",
+            unlockHint = "Buy in Shop or spin the Lucky Wheel",
+            rarity = "RARE",
+            accent = EmeraldTertiary,
+            container = EmeraldContainer,
+            drawableRes = R.drawable.img_onboard_chimes_1798364910766,
+            fallbackIcon = Icons.Rounded.MusicNote
         )
     )
 

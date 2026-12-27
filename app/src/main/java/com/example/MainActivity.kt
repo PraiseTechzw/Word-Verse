@@ -5,21 +5,40 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,11 +54,14 @@ import com.example.firebase.authStateFlow
 import com.example.firebase.configureAppCheck
 import com.example.games.GameCategory
 import com.example.games.GameDefinition
+import com.example.games.TournamentEvent
 import com.example.ui.WordVerseViewModel
+import com.example.ui.components.AchievementUnlockBanner
 import com.example.ui.components.AchievementsTrophyHallDialog
 import com.example.ui.components.CoinShopDialog
 import com.example.ui.components.ConfettiBurstOverlay
 import com.example.ui.components.DailyLuckyWheelDialog
+import com.example.ui.components.FloatingCoinBurst
 import com.example.ui.components.LevelUpCelebrationDialog
 import com.example.ui.components.LocalAnimationsEnabled
 import com.example.ui.components.LocalHelpfulHintsEnabled
@@ -47,7 +69,13 @@ import com.example.ui.components.OnboardingTourDialog
 import com.example.ui.components.StickerAlbumDialog
 import com.example.ui.components.UpdatesHubDialog
 import com.example.ui.screens.*
+import com.example.ui.theme.AccentRose
+import com.example.ui.theme.GoldTrimSoft
+import com.example.ui.theme.LocalAppTheme
+import com.example.ui.theme.MarigoldBright
 import com.example.ui.theme.WordVerseTheme
+import com.example.util.ReminderScheduler
+import com.example.util.SoundFeedback
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -155,23 +183,34 @@ private fun WordVerseMainShell(
     val stageProgressMap by viewModel.stageProgressMap.collectAsStateWithLifecycle()
     val recentMatches by viewModel.recentMatches.collectAsStateWithLifecycle()
     val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val view = LocalView.current
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
     val pendingLevelUp by viewModel.pendingLevelUp.collectAsStateWithLifecycle()
+    val pendingAchievement by viewModel.pendingAchievement.collectAsStateWithLifecycle()
+    val coinBurstEvent by viewModel.coinBurstEvent.collectAsStateWithLifecycle()
 
     val totalStagesCleared = remember(stageProgressMap) { stageProgressMap.values.count { it.cleared } }
     val totalStarsEarned = remember(stageProgressMap) { stageProgressMap.values.sumOf { it.stars } }
+    val homeHasReward = remember(player, extraSettings) {
+        !viewModel.isDailyClaimedToday(player) ||
+            viewModel.isFreeSpinAvailable(player) ||
+            !viewModel.isDailyChallengeCompletedToday(extraSettings)
+    }
 
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
     var selectedCategory by remember { mutableStateOf<GameCategory?>(null) }
     var stagePickerGame by remember { mutableStateOf<GameDefinition?>(null) }
     var activeGameSession by remember { mutableStateOf<Pair<GameDefinition, Int>?>(null) }
     var activeIsDailyChallenge by remember { mutableStateOf(false) }
+    var activeTournamentEvent by remember { mutableStateOf<TournamentEvent?>(null) }
     var showSpinWheel by remember { mutableStateOf(false) }
     var showStickerAlbum by remember { mutableStateOf(false) }
     var showTrophyHall by remember { mutableStateOf(false) }
     var showCoinShop by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showUpdatesHub by remember { mutableStateOf(false) }
+    var pendingDailyChallengeGame by remember { mutableStateOf<Pair<GameDefinition, Int>?>(null) }
     var homeConfettiKey by remember { mutableStateOf<Int?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -179,6 +218,28 @@ private fun WordVerseMainShell(
         toastMsg?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             viewModel.clearToast()
+        }
+    }
+
+    LaunchedEffect(extraSettings.dailyRemindersEnabled) {
+        ReminderScheduler.ensureChannel(context)
+        if (extraSettings.dailyRemindersEnabled && ReminderScheduler.hasNotificationPermission(context)) {
+            ReminderScheduler.scheduleDaily(context)
+        } else if (!extraSettings.dailyRemindersEnabled) {
+            ReminderScheduler.cancelDaily(context)
+        }
+    }
+
+    LaunchedEffect(pendingAchievement?.id) {
+        val badge = pendingAchievement ?: return@LaunchedEffect
+        if (extraSettings.dailyRemindersEnabled && ReminderScheduler.hasNotificationPermission(context)) {
+            ReminderScheduler.showAchievementNotification(context, badge.title, badge.xpReward)
+        }
+    }
+
+    LaunchedEffect(coinBurstEvent?.first) {
+        if (coinBurstEvent != null) {
+            SoundFeedback.coin(view)
         }
     }
 
@@ -192,7 +253,8 @@ private fun WordVerseMainShell(
             tileSkinId = extraSettings.activeTileSkinId
         ) {
             val currentSession = activeGameSession
-            if (currentSession != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (currentSession != null) {
                 val (currentGame, startStage) = currentSession
                 ActiveGameHostScreen(
                     game = currentGame,
@@ -214,15 +276,19 @@ private fun WordVerseMainShell(
                             durationSeconds = dur,
                             stageNumber = stage,
                             starsEarned = stars,
-                            isDailyChallenge = activeIsDailyChallenge
+                            isDailyChallenge = activeIsDailyChallenge,
+                            tournamentId = activeTournamentEvent?.id,
+                            tournamentTitle = activeTournamentEvent?.title
                         )
                     },
                     onBack = {
                         activeGameSession = null
                         activeIsDailyChallenge = false
+                        activeTournamentEvent = null
                     },
                     onOpenNextGame = { nextGame ->
                         activeIsDailyChallenge = false
+                        activeTournamentEvent = null
                         activeGameSession = nextGame to 1
                     }
                 )
@@ -235,25 +301,20 @@ private fun WordVerseMainShell(
                             contentWindowInsets = WindowInsets.safeDrawing,
                             bottomBar = {
                                 if (!useRail) {
-                                    NavigationBar(
-                                        windowInsets = WindowInsets.navigationBars
-                                    ) {
-                                        AppTab.entries.forEach { tab ->
-                                            val selected = activeTab == tab
-                                            NavigationBarItem(
-                                                selected = selected,
-                                                onClick = { activeTab = tab },
-                                                icon = {
-                                                    Icon(
-                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                        contentDescription = tab.label
-                                                    )
-                                                },
-                                                label = { Text(tab.label) },
-                                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
-                                            )
+                                    WordVerseBottomNavBar(
+                                        activeTab = activeTab,
+                                        homeHasReward = homeHasReward,
+                                        darkMode = player.darkMode,
+                                        animationsEnabled = extraSettings.animationsEnabled,
+                                        onSelectTab = { tab ->
+                                            if (activeTab != tab) {
+                                                SoundFeedback.tap(view)
+                                                activeTab = tab
+                                            } else {
+                                                SoundFeedback.tick(view)
+                                            }
                                         }
-                                    }
+                                    )
                                 }
                             }
                         ) { innerPadding ->
@@ -263,29 +324,77 @@ private fun WordVerseMainShell(
                                     .padding(innerPadding)
                             ) {
                                 if (useRail) {
-                                    NavigationRail {
+                                    NavigationRail(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ) {
                                         Spacer(modifier = Modifier.height(12.dp))
                                         AppTab.entries.forEach { tab ->
                                             val selected = activeTab == tab
+                                            val showDot = tab == AppTab.HOME && homeHasReward
+                                            val iconScale by animateFloatAsState(
+                                                targetValue = if (selected && extraSettings.animationsEnabled) 1.1f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = 420f
+                                                ),
+                                                label = "rail_icon_scale_${tab.name}"
+                                            )
                                             NavigationRailItem(
                                                 selected = selected,
-                                                onClick = { activeTab = tab },
+                                                onClick = {
+                                                    if (activeTab != tab) {
+                                                        SoundFeedback.tap(view)
+                                                        activeTab = tab
+                                                    } else {
+                                                        SoundFeedback.tick(view)
+                                                    }
+                                                },
                                                 icon = {
-                                                    Icon(
-                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                        contentDescription = tab.label
+                                                    BadgedBox(
+                                                        badge = {
+                                                            if (showDot) {
+                                                                Badge(containerColor = AccentRose)
+                                                            }
+                                                        },
+                                                        modifier = Modifier.graphicsLayer {
+                                                            scaleX = iconScale
+                                                            scaleY = iconScale
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                            contentDescription = tab.label
+                                                        )
+                                                    }
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = tab.label,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                                     )
                                                 },
-                                                label = { Text(tab.label) }
+                                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
                                             )
                                         }
                                     }
+                                    val railDividerColor = if (LocalAppTheme.current.id == "classic") {
+                                        GoldTrimSoft.copy(alpha = if (player.darkMode) 0.25f else 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = if (player.darkMode) 0.32f else 0.28f)
+                                    }
+                                    HorizontalDivider(
+                                        modifier = Modifier.fillMaxHeight().width(1.dp),
+                                        color = railDividerColor
+                                    )
                                 }
                                 AnimatedContent(
                                     targetState = activeTab,
                                     transitionSpec = {
                                         if (extraSettings.animationsEnabled) {
-                                            fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                            val forward = targetState.ordinal >= initialState.ordinal
+                                            val offset: (Int) -> Int = { width -> if (forward) width / 12 else -width / 12 }
+                                            (fadeIn(tween(210)) + slideInHorizontally(tween(220), offset)) togetherWith
+                                                (fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { width -> -offset(width) })
                                         } else {
                                             fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                                         }
@@ -318,10 +427,10 @@ private fun WordVerseMainShell(
                                             onOpenTrophyHall = { showTrophyHall = true },
                                             onOpenCoinShop = { showCoinShop = true },
                                             onOpenUpdates = { showUpdatesHub = true },
-                                            onLaunchDailyChallenge = { game, diff ->
-                                                viewModel.setDifficulty(diff)
-                                                activeIsDailyChallenge = true
-                                                activeGameSession = game to 1
+                                            onLaunchDailyChallenge = { game, _ ->
+                                                val dayIdx = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) % 5
+                                                val challengeStage = listOf(8, 24, 48, 72, 92)[dayIdx]
+                                                pendingDailyChallengeGame = game to challengeStage
                                             },
                                             onSelectDifficulty = { viewModel.setDifficulty(it) },
                                             onLaunchGame = { stagePickerGame = it },
@@ -341,8 +450,16 @@ private fun WordVerseMainShell(
                                             player = player,
                                             leaderboardState = leaderboardState,
                                             currentUserId = currentUserId,
+                                            observeTournamentStandings = { tid ->
+                                                viewModel.observeTournamentStandings(tid)
+                                            },
                                             onAuthSuccess = onAuthChanged,
-                                            onLaunchGame = { stagePickerGame = it }
+                                            onLaunchGame = { stagePickerGame = it },
+                                            onStartTournament = { event ->
+                                                activeIsDailyChallenge = false
+                                                activeTournamentEvent = event
+                                                activeGameSession = event.game to event.stageNumber
+                                            }
                                         )
                                         AppTab.PROFILE -> ProfileScreen(
                                             player = player,
@@ -428,8 +545,24 @@ private fun WordVerseMainShell(
                         onBuyOrEquipTheme = { theme -> viewModel.buyOrEquipTheme(theme) },
                         onBuyOrEquipTileSkin = { skin -> viewModel.buyOrEquipTileSkin(skin) },
                         onBuyOrEquipAvatar = { avatar -> viewModel.buyOrEquipAvatar(avatar) },
+                        onBuyOrEquipAppIcon = { iconOpt -> viewModel.buyOrEquipAppIcon(iconOpt) },
                         onOpenLuckyWheel = { showSpinWheel = true },
                         onDismiss = { showCoinShop = false }
+                    )
+                }
+
+                pendingDailyChallengeGame?.let { (dcGame, dcStage) ->
+                    com.example.ui.components.DailyChallengeDialog(
+                        game = dcGame,
+                        challengeStage = dcStage,
+                        streakDays = player.streakDays,
+                        completedToday = viewModel.isDailyChallengeCompletedToday(extraSettings),
+                        onStartChallenge = {
+                            pendingDailyChallengeGame = null
+                            activeIsDailyChallenge = true
+                            activeGameSession = dcGame to dcStage
+                        },
+                        onDismiss = { pendingDailyChallengeGame = null }
                     )
                 }
 
@@ -465,6 +598,9 @@ private fun WordVerseMainShell(
                         onCheckForUpdates = { viewModel.checkForUpdatesNow(silent = false) },
                         onSubmitRating = { viewModel.saveUserRating(it) },
                         onSelectDifficulty = { viewModel.setDifficulty(it) },
+                        onSelectTheme = { viewModel.selectUnlockedTheme(it) },
+                        onSelectTileSkin = { viewModel.selectUnlockedTileSkin(it) },
+                        onSelectAppIcon = { viewModel.selectUnlockedAppIcon(it) },
                         onOpenCoinShop = { showCoinShop = true },
                         onReplayTour = { viewModel.reopenOnboardingTour() },
                         onExportProgress = { viewModel.exportProgressSummary() },
@@ -499,6 +635,159 @@ private fun WordVerseMainShell(
                         newLevel = lvl,
                         onDismiss = { viewModel.dismissLevelUp() }
                     )
+                }
+            }
+
+            AchievementUnlockBanner(
+                badge = pendingAchievement,
+                onTap = {
+                    if (activeGameSession != null) {
+                        activeGameSession = null
+                        activeIsDailyChallenge = false
+                    }
+                    showTrophyHall = true
+                },
+                onDismiss = { viewModel.dismissAchievement() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            )
+
+            FloatingCoinBurst(
+                event = coinBurstEvent,
+                onConsumed = { viewModel.consumeCoinBurst() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 86.dp)
+            )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordVerseBottomNavBar(
+    activeTab: AppTab,
+    homeHasReward: Boolean,
+    darkMode: Boolean,
+    animationsEnabled: Boolean,
+    onSelectTab: (AppTab) -> Unit
+) {
+    val isClassicTheme = LocalAppTheme.current.id == "classic"
+    val trimColor = if (isClassicTheme) {
+        GoldTrimSoft.copy(alpha = if (darkMode) 0.28f else 0.78f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (darkMode) 0.4f else 0.35f)
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        shadowElevation = 10.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(trimColor)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
+                    val showDot = tab == AppTab.HOME && homeHasReward
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected && animationsEnabled) 1.12f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = 440f
+                        ),
+                        label = "nav_scale_${tab.name}"
+                    )
+                    val activeColor = MaterialTheme.colorScheme.primary
+                    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(role = Role.Tab) { onSelectTab(tab) }
+                            .padding(vertical = 4.dp)
+                            .testTag("nav_${tab.name.lowercase()}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
+                                border = if (selected) {
+                                    BorderStroke(
+                                        1.dp,
+                                        when {
+                                            !isClassicTheme -> activeColor.copy(alpha = 0.45f)
+                                            darkMode -> MarigoldBright.copy(alpha = 0.45f)
+                                            else -> GoldTrimSoft
+                                        }
+                                    )
+                                } else {
+                                    null
+                                }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) activeColor else inactiveColor,
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                }
+                            }
+                            if (showDot) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = (-6).dp, y = 1.dp)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .padding(1.5.dp)
+                                        .clip(CircleShape)
+                                        .background(AccentRose)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = tab.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (selected) activeColor else inactiveColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

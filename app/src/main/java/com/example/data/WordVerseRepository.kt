@@ -8,6 +8,7 @@ import com.example.data.local.LocalStageProgress
 import com.example.data.local.WordVerseDatabase
 import com.example.firebase.CloudGameRepository
 import com.example.firebase.CloudLeaderboardEntry
+import com.example.firebase.CloudTournamentEntry
 import com.example.games.CoinShopCatalog
 import com.example.games.DailyQuestDef
 import com.example.games.Difficulty
@@ -19,6 +20,7 @@ import com.example.games.ShopItemKind
 import com.example.games.StickerItem
 import com.example.games.WheelSlice
 import com.example.util.FairPlayGuard
+import com.example.util.LauncherIconManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.Flow
@@ -79,6 +81,7 @@ class WordVerseRepository(
     private val cloudRepo: CloudGameRepository? = null,
     private val appPreferences: AppPreferences? = null
 ) {
+    private val appContext = context.applicationContext
     private val dao = WordVerseDatabase.getInstance(context).dao()
 
     val playerStatsFlow: Flow<PlayerProfileState> = dao.observePlayerStats().map { stats ->
@@ -117,6 +120,42 @@ class WordVerseRepository(
         val repo = cloudRepo ?: return null
         if (Firebase.auth.currentUser == null) return null
         return repo.observeLeaderboard()
+    }
+
+    fun observeTournamentIfSignedIn(tournamentId: String): Flow<List<CloudTournamentEntry>>? {
+        val repo = cloudRepo ?: return null
+        if (Firebase.auth.currentUser == null) return null
+        return repo.observeTournamentStandings(tournamentId)
+    }
+
+    suspend fun submitTournamentScore(
+        tournamentId: String,
+        gameNumber: Int,
+        score: Int,
+        won: Boolean
+    ): Result<Unit> {
+        val repo = cloudRepo ?: return Result.failure(IllegalStateException("Sign in with Google to join online tournament rankings."))
+        if (Firebase.auth.currentUser == null) {
+            return Result.failure(IllegalStateException("Sign in with Google to join online tournament rankings."))
+        }
+        val current = dao.getPlayerStats() ?: return Result.failure(IllegalStateException("No player profile yet."))
+        return repo.submitTournamentScore(
+            tournamentId = tournamentId,
+            displayName = current.displayName,
+            gameNumber = gameNumber,
+            score = score,
+            won = won
+        )
+    }
+
+    suspend fun awardTournamentWinBonus(coinsBonus: Int, xpBonus: Int) {
+        val current = dao.getPlayerStats() ?: return
+        dao.upsertPlayerStats(
+            current.copy(
+                coins = current.coins + coinsBonus.coerceAtLeast(0),
+                xp = current.xp + xpBonus.coerceAtLeast(0)
+            )
+        )
     }
 
     fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -255,6 +294,34 @@ class WordVerseRepository(
         if (avatar.costCoins > 0 && !spendCoins(avatar.costCoins)) return false
         prefs.unlockAndSelectAvatar(avatar.id)
         return true
+    }
+
+    suspend fun purchaseAppIcon(icon: com.example.games.AppIconOption): Boolean {
+        val prefs = appPreferences ?: return false
+        if (icon.id in prefs.state.value.unlockedAppIcons) {
+            prefs.selectAppIcon(icon.id)
+            LauncherIconManager.applyLauncherIcon(appContext, icon.id)
+            return true
+        }
+        if (icon.costCoins > 0 && !spendCoins(icon.costCoins)) return false
+        prefs.unlockAndSelectAppIcon(icon.id)
+        LauncherIconManager.applyLauncherIcon(appContext, icon.id)
+        return true
+    }
+
+    fun applyActiveTheme(themeId: String) {
+        appPreferences?.selectTheme(themeId)
+    }
+
+    fun applyActiveTileSkin(skinId: String) {
+        appPreferences?.selectTileSkin(skinId)
+    }
+
+    fun applyActiveAppIcon(iconId: String) {
+        val prefs = appPreferences ?: return
+        if (iconId !in prefs.state.value.unlockedAppIcons) return
+        prefs.selectAppIcon(iconId)
+        LauncherIconManager.applyLauncherIcon(appContext, iconId)
     }
 
     suspend fun claimDailyChallengeBonus(): Boolean {

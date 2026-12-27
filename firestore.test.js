@@ -213,3 +213,69 @@ test("Leaderboard enforces visible filter, owner writes, and blocks spoofing", a
     })
   );
 });
+
+test("Tournament entries enforce visibility filter, owner writes, and immutable tournamentId", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = pastDate(5000);
+  const tid = "daily_2026_361";
+
+  // Unauth cannot read
+  await assertFails(
+    unauthDb.collection("tournaments").doc(tid).collection("entries").where("visible", "==", true).get()
+  );
+
+  // Alice creates her tournament entry
+  await assertSucceeds(
+    aliceDb.collection("tournaments").doc(tid).collection("entries").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      tournamentId: tid,
+      displayName: "Alice",
+      avatarInitial: "A",
+      bestScore: 340,
+      runs: 1,
+      wins: 1,
+      gameNumber: 53,
+      visible: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob can list visible entries in the tournament
+  await assertSucceeds(
+    bobDb.collection("tournaments").doc(tid).collection("entries").where("visible", "==", true).get()
+  );
+
+  // Unfiltered list fails
+  await assertFails(
+    bobDb.collection("tournaments").doc(tid).collection("entries").get()
+  );
+
+  // Alice updates her best score cleanly
+  await assertSucceeds(
+    aliceDb.collection("tournaments").doc(tid).collection("entries").doc(ALICE_UID).update({
+      bestScore: 490,
+      runs: 2,
+      wins: 2,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Bob cannot spoof or modify Alice's tournament entry
+  await assertFails(
+    bobDb.collection("tournaments").doc(tid).collection("entries").doc(ALICE_UID).update({
+      bestScore: 9999,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Immutable tournamentId rejected
+  await assertFails(
+    aliceDb.collection("tournaments").doc(tid).collection("entries").doc(ALICE_UID).update({
+      tournamentId: "other_tid",
+      updatedAt: pastDate(500),
+    })
+  );
+});

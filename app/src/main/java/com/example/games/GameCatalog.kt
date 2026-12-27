@@ -161,11 +161,52 @@ data class AchievementBadge(
     val unitLabel: String = ""
 )
 
+enum class StageTier(
+    val id: String,
+    val label: String,
+    val rangeLabel: String,
+    val startStage: Int,
+    val endStage: Int,
+    val difficulty: Difficulty,
+    val multiplierText: String,
+    val scoreMultiplier: Double,
+    val baseTimeSeconds: Int,
+    val accent: Color,
+    val container: Color
+) {
+    WARM_UP("warm_up", "Warm-Up", "1–15", 1, 15, Difficulty.BEGINNER, "1×", 1.0, 108, EmeraldTertiary, EmeraldContainer),
+    RISING("rising", "Rising", "16–35", 16, 35, Difficulty.BEGINNER, "1.5×", 1.5, 92, AccentCyan, AccentCyanContainer),
+    SKILLED("skilled", "Skilled", "36–60", 36, 60, Difficulty.INTERMEDIATE, "2×", 2.0, 76, CobaltPrimary, CobaltContainer),
+    MASTER("master", "Master", "61–85", 61, 85, Difficulty.EXPERT, "2.5×", 2.5, 62, AccentViolet, AccentVioletContainer),
+    LEGEND("legend", "Legend", "86–100", 86, 100, Difficulty.EXPERT, "3×", 3.0, 48, MarigoldSecondary, MarigoldContainer)
+}
+
 object GameCatalog {
-    const val STAGES_PER_GAME: Int = 10
+    const val STAGES_PER_GAME: Int = 100
     const val TOTAL_GAMES: Int = 90
     const val TOTAL_STAGES: Int = TOTAL_GAMES * STAGES_PER_GAME
     const val MAX_TOTAL_STARS: Int = TOTAL_STAGES * 3
+
+    fun stageTierFor(stageNumber: Int): StageTier {
+        val safe = stageNumber.coerceIn(1, STAGES_PER_GAME)
+        return StageTier.entries.firstOrNull { safe in it.startStage..it.endStage } ?: StageTier.LEGEND
+    }
+
+    fun difficultyForStage(stageNumber: Int): Difficulty = stageTierFor(stageNumber).difficulty
+
+    fun scoreMultiplierForStage(stageNumber: Int): Double = stageTierFor(stageNumber).scoreMultiplier
+
+    fun timeLimitForStage(stageNumber: Int, gameOverrideSeconds: Int? = null): Int {
+        val safe = stageNumber.coerceIn(1, STAGES_PER_GAME)
+        val tier = stageTierFor(safe)
+        val base = gameOverrideSeconds ?: tier.baseTimeSeconds
+        val withinTier = (safe - tier.startStage).coerceAtLeast(0)
+        // Smooth gentle clock tightening within each tier so every single stage feels progressively sharper
+        return (base - (withinTier / 2)).coerceAtLeast(30)
+    }
+
+    fun isTierPromotion(fromStage: Int, toStage: Int): Boolean =
+        toStage > fromStage && stageTierFor(toStage) != stageTierFor(fromStage)
 
     val badges: List<AchievementBadge> = listOf(
         AchievementBadge("welcome", "First Step", "Joined WordVerse 2027", Icons.Rounded.WavingHand, CobaltPrimary, AchievementTier.BRONZE, AchievementGroup.MASTERY, target = 1, xpReward = 50, unitLabel = "step"),

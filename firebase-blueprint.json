@@ -69,6 +69,25 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
       "required": ["userId", "displayName", "avatarInitial", "totalPoints", "wins", "streakDays", "gamesCompleted", "visible", "createdAt", "updatedAt"]
+    },
+    "TournamentEntry": {
+      "title": "TournamentEntry",
+      "description": "Public opt-in online tournament participant entry scoped by tournamentId and owned by userId.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "tournamentId": { "type": "string", "description": "Tournament event or room identifier." },
+        "displayName": { "type": "string", "description": "Public player handle (1..40 chars)." },
+        "avatarInitial": { "type": "string", "description": "Single uppercase initial." },
+        "bestScore": { "type": "integer", "description": "Highest score recorded in this tournament." },
+        "runs": { "type": "integer", "description": "Number of rounds played in this tournament." },
+        "wins": { "type": "integer", "description": "Number of winning rounds in this tournament." },
+        "gameNumber": { "type": "integer", "description": "Game index 1..90." },
+        "visible": { "type": "boolean", "description": "Opt-in visibility flag for tournament standings queries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "tournamentId", "displayName", "avatarInitial", "bestScore", "runs", "wins", "gameNumber", "visible", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -87,6 +106,10 @@
     "/leaderboards/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Non-PII global leaderboard entries readable when visible is true and writable only by owner."
+    },
+    "/tournaments/{tournamentId}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/TournamentEntry" },
+      "description": "Live online tournament and private room standings readable when visible is true and writable only by owner."
     }
   }
 }

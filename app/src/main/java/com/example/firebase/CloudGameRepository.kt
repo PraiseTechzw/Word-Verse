@@ -263,4 +263,100 @@ class CloudGameRepository(
             Result.failure(e)
         }
     }
+
+    fun observeTournamentStandings(tournamentId: String): Flow<List<CloudTournamentEntry>> = flow {
+        val uid = requireUserId()
+        val safeTid = tournamentId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(128)
+        if (safeTid.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "tournaments/$safeTid/entries"
+        emitAll(
+            db.collection("tournaments").document(safeTid)
+                .collection("entries")
+                .whereEqualTo("visible", true)
+                .limit(50)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudTournamentEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(
+                        compareByDescending<CloudTournamentEntry> { it.bestScore }
+                            .thenByDescending { it.wins }
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == uid) {
+                        handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun submitTournamentScore(
+        tournamentId: String,
+        displayName: String,
+        gameNumber: Int,
+        score: Int,
+        won: Boolean
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val safeTid = tournamentId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(128)
+        if (safeTid.isBlank()) return Result.failure(IllegalArgumentException("Invalid tournament ID"))
+        val safeName = displayName.trim().ifBlank { "Word Player" }.take(40)
+        val initial = safeName.first().uppercaseChar().toString()
+        val safeGameNum = gameNumber.coerceIn(1, 90).toLong()
+        val safeScore = score.coerceIn(0, 10_000_000).toLong()
+        val entryRef = db.collection("tournaments").document(safeTid).collection("entries").document(uid)
+
+        return try {
+            val snap = entryRef.get().await()
+            if (!snap.exists()) {
+                entryRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "tournamentId" to safeTid,
+                        "displayName" to safeName,
+                        "avatarInitial" to initial,
+                        "bestScore" to safeScore,
+                        "runs" to 1L,
+                        "wins" to if (won) 1L else 0L,
+                        "gameNumber" to safeGameNum,
+                        "visible" to true,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val prevBest = snap.getLong("bestScore") ?: 0L
+                val prevRuns = (snap.getLong("runs") ?: 0L).coerceIn(1L, 9_999L)
+                val prevWins = (snap.getLong("wins") ?: 0L).coerceIn(0L, 9_999L)
+                entryRef.update(
+                    mapOf(
+                        "displayName" to safeName,
+                        "avatarInitial" to initial,
+                        "bestScore" to maxOf(prevBest, safeScore),
+                        "runs" to prevRuns + 1L,
+                        "wins" to prevWins + if (won) 1L else 0L,
+                        "gameNumber" to safeGameNum,
+                        "visible" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, entryRef.path)
+            Result.failure(e)
+        }
+    }
 }

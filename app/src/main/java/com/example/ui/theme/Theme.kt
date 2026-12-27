@@ -76,6 +76,7 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 val LocalTileSkin = staticCompositionLocalOf { CosmeticsCatalog.tileSkinById(CosmeticsCatalog.DEFAULT_TILE_SKIN_ID) }
+val LocalAppTheme = staticCompositionLocalOf { CosmeticsCatalog.themeById(CosmeticsCatalog.DEFAULT_THEME_ID) }
 
 val WordVerseShapes = Shapes(
     small = RoundedCornerShape(12.dp),
@@ -98,13 +99,23 @@ fun WordVerseTheme(
         } else {
             DarkColorScheme.copy(
                 primary = activeTheme.primaryDarkMode,
-                primaryContainer = activeTheme.primaryLight.copy(alpha = 0.38f),
+                onPrimary = activeTheme.backgroundDark,
+                primaryContainer = activeTheme.primaryLight.copy(alpha = 0.42f),
                 onPrimaryContainer = activeTheme.containerLight,
+                secondary = activeTheme.secondaryLight,
+                secondaryContainer = activeTheme.secondaryLight.copy(alpha = 0.28f),
+                onSecondaryContainer = activeTheme.secondaryContainerLight,
+                tertiary = activeTheme.tertiaryLight,
                 background = activeTheme.backgroundDark,
                 surface = activeTheme.surfaceDark,
+                surfaceVariant = activeTheme.primaryLight.copy(alpha = 0.20f),
+                surfaceContainerLowest = activeTheme.backgroundDark,
                 surfaceContainerLow = activeTheme.surfaceDark,
                 surfaceContainer = activeTheme.surfaceDark.copy(alpha = 0.94f),
-                surfaceContainerLowest = activeTheme.backgroundDark
+                surfaceContainerHigh = activeTheme.primaryLight.copy(alpha = 0.22f),
+                surfaceContainerHighest = activeTheme.primaryLight.copy(alpha = 0.30f),
+                outline = activeTheme.primaryDarkMode.copy(alpha = 0.48f),
+                outlineVariant = activeTheme.primaryDarkMode.copy(alpha = 0.24f)
             )
         }
     } else {
@@ -113,22 +124,32 @@ fun WordVerseTheme(
         } else {
             LightColorScheme.copy(
                 primary = activeTheme.primaryLight,
+                onPrimary = IvorySurface,
                 primaryContainer = activeTheme.containerLight,
                 onPrimaryContainer = activeTheme.onContainerLight,
                 secondary = activeTheme.secondaryLight,
+                onSecondary = IvorySurface,
                 secondaryContainer = activeTheme.secondaryContainerLight,
+                onSecondaryContainer = activeTheme.onContainerLight,
                 tertiary = activeTheme.tertiaryLight,
                 background = activeTheme.backgroundLight,
                 surface = activeTheme.surfaceLight,
                 surfaceVariant = activeTheme.surfaceVariantLight,
                 surfaceContainerLowest = activeTheme.surfaceLight,
                 surfaceContainerLow = activeTheme.backgroundLight,
-                surfaceContainer = activeTheme.surfaceVariantLight.copy(alpha = 0.65f)
+                surfaceContainer = activeTheme.surfaceVariantLight.copy(alpha = 0.72f),
+                surfaceContainerHigh = activeTheme.containerLight.copy(alpha = 0.65f),
+                surfaceContainerHighest = activeTheme.containerLight,
+                outline = activeTheme.primaryLight.copy(alpha = 0.38f),
+                outlineVariant = activeTheme.primaryLight.copy(alpha = 0.18f)
             )
         }
     }
     val activeTileSkin = CosmeticsCatalog.tileSkinById(tileSkinId)
-    CompositionLocalProvider(LocalTileSkin provides activeTileSkin) {
+    CompositionLocalProvider(
+        LocalTileSkin provides activeTileSkin,
+        LocalAppTheme provides activeTheme
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = WordVerseTypography,

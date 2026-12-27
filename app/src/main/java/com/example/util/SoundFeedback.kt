@@ -47,6 +47,7 @@ object SoundFeedback {
     private val purchasePcm: ShortArray by lazy { synthesizePurchase() }
     private val victoryPcm: ShortArray by lazy { synthesizeVictory() }
     private val levelUpPcm: ShortArray by lazy { synthesizeLevelUp() }
+    private val achievementPcm: ShortArray by lazy { synthesizeAchievement() }
     private val correctCache: Array<ShortArray> by lazy {
         Array(PENTATONIC_HZ.size) { idx -> synthesizeChime(PENTATONIC_HZ[idx], durationMs = 210, amplitude = 0.32) }
     }
@@ -172,6 +173,17 @@ object SoundFeedback {
         playPcm(levelUpPcm)
     }
 
+    /** Sparkling royal chord fanfare on achievement badge unlock. */
+    fun achievement(view: View? = null) {
+        val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        performHaptic(view, haptic)
+        playPcm(achievementPcm)
+    }
+
     // --- PCM Warm Waveform Synthesizers ---
 
     private fun synthesizeTap(): ShortArray {
@@ -268,6 +280,18 @@ object SoundFeedback {
                 Triple(880.00, 270, 400)  // A5 harmony
             ),
             amplitude = 0.30
+        )
+
+    private fun synthesizeAchievement(): ShortArray =
+        mixNotes(
+            totalMs = 640,
+            notes = listOf(
+                Triple(659.25, 0, 220),   // E5
+                Triple(783.99, 75, 220),  // G5
+                Triple(987.77, 150, 260), // B5
+                Triple(1318.51, 225, 410) // E6 sparkle
+            ),
+            amplitude = 0.28
         )
 
     private fun mixNotes(

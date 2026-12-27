@@ -106,6 +106,7 @@ import com.example.ui.theme.GoldDeep
 import com.example.ui.theme.GoldTrim
 import com.example.ui.theme.GoldTrimSoft
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalAppTheme
 import com.example.ui.theme.MarigoldBright
 import com.example.ui.theme.MarigoldContainer
 import com.example.ui.theme.MarigoldSecondary
@@ -224,8 +225,8 @@ fun ProfileScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        CobaltPrimary.copy(alpha = if (player.darkMode) 0.35f else 0.14f),
-                                        MarigoldBright.copy(alpha = if (player.darkMode) 0.25f else 0.16f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = if (player.darkMode) 0.35f else 0.16f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = if (player.darkMode) 0.25f else 0.16f)
                                     )
                                 )
                             )
@@ -249,7 +250,7 @@ fun ProfileScreen(
                                     .clip(CircleShape)
                                     .clickable { onOpenCoinShop() },
                                 shape = CircleShape,
-                                color = CobaltPrimary,
+                                color = MaterialTheme.colorScheme.primary,
                                 border = BorderStroke(3.dp, equippedAvatar.ringColor),
                                 shadowElevation = 6.dp
                             ) {
@@ -332,7 +333,7 @@ fun ProfileScreen(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = "Edit display name",
                                         modifier = Modifier.size(18.dp),
-                                        tint = CobaltPrimary
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -402,7 +403,7 @@ fun ProfileScreen(
                                 },
                                 enabled = !signingIn,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CobaltPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("profile_sign_in_button")
@@ -443,7 +444,7 @@ fun ProfileScreen(
                         value = "%,d".format(player.totalPoints),
                         icon = Icons.Rounded.EmojiEvents,
                         bg = MaterialTheme.colorScheme.surface,
-                        accent = CobaltPrimary,
+                        accent = MaterialTheme.colorScheme.primary,
                         borderColor = cardBorderSoft,
                         modifier = Modifier.weight(1f)
                     )
@@ -579,8 +580,8 @@ fun ProfileScreen(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("profile_all_settings_link")
                     ) {
-                        Text("All Settings", fontWeight = FontWeight.Bold, color = CobaltPrimary)
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp), tint = CobaltPrimary)
+                        Text("All Settings", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 Surface(
@@ -596,9 +597,9 @@ fun ProfileScreen(
                     ) {
                         SettingsToggleRow(
                             icon = Icons.Rounded.DarkMode,
-                            iconTint = CobaltPrimary,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             title = "Dark Theme",
-                            subtitle = if (player.darkMode) "Midnight Ink active" else "Warm Cream active",
+                            subtitle = "${LocalAppTheme.current.name} • ${if (player.darkMode) "Dark" else "Light"}",
                             checked = player.darkMode,
                             onCheckedChange = onToggleDarkMode,
                             testTag = "profile_dark_mode_switch"
@@ -657,7 +658,7 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
                                 contentDescription = "Open full settings",
-                                tint = CobaltPrimary
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -681,8 +682,8 @@ fun ProfileScreen(
                     onClick = onOpenTrophyHall,
                     modifier = Modifier.testTag("profile_see_all_achievements")
                 ) {
-                    Text("See All", fontWeight = FontWeight.Bold, color = CobaltPrimary)
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp), tint = CobaltPrimary)
+                    Text("See All", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -715,7 +716,7 @@ fun ProfileScreen(
                     .heightIn(min = 50.dp)
                     .testTag("profile_open_trophy_hall_button"),
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = CobaltPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
@@ -730,7 +731,7 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.History, contentDescription = null, tint = CobaltPrimary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     Text("Recent Games", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                 }
             }

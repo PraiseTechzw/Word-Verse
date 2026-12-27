@@ -49,6 +49,7 @@ import com.example.games.GamificationCatalog
 import com.example.ui.components.HomeAchievementsBannerCard
 import com.example.ui.components.InteractiveQuestsCard
 import com.example.ui.components.XpLevelBar
+import com.example.ui.components.rememberMidnightCountdown
 import com.example.ui.components.rememberPulseScale
 import com.example.ui.theme.*
 import androidx.compose.animation.AnimatedVisibility
@@ -90,12 +91,14 @@ fun HomeScreen(
     val featuredChallengeGame = remember(dayOfYear) {
         GameCatalog.dailyGame(dayOfYear + 13)
     }
-    val featuredChallengeDiff = remember(dayOfYear) {
-        when (dayOfYear % 3) {
-            0 -> Difficulty.BEGINNER
-            1 -> Difficulty.INTERMEDIATE
-            else -> Difficulty.EXPERT
-        }
+    val featuredChallengeStage = remember(dayOfYear) {
+        listOf(8, 24, 48, 72, 92)[dayOfYear % 5]
+    }
+    val featuredChallengeTier = remember(featuredChallengeStage) {
+        GameCatalog.stageTierFor(featuredChallengeStage)
+    }
+    val featuredChallengeDiff = remember(featuredChallengeStage) {
+        GameCatalog.difficultyForStage(featuredChallengeStage)
     }
     val equippedAvatar = remember(extraSettings.activeAvatarId) {
         CosmeticsCatalog.avatarById(extraSettings.activeAvatarId)
@@ -167,14 +170,14 @@ fun HomeScreen(
                         value = "${player.streakDays}",
                         caption = "Streak",
                         iconTint = WheelCtaOrange,
-                        bg = CreamWarmPill
+                        bg = MaterialTheme.colorScheme.surfaceVariant
                     )
                     TopMetricPill(
                         icon = Icons.Rounded.MonetizationOn,
                         value = "%,d".format(player.coins),
                         caption = "Shop",
                         iconTint = MarigoldBright,
-                        bg = CreamWarmPill,
+                        bg = MaterialTheme.colorScheme.surfaceVariant,
                         onClick = onOpenCoinShop,
                         testTag = "home_coins_shop_pill"
                     )
@@ -394,7 +397,7 @@ fun HomeScreen(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = CobaltPrimary
+                        color = MaterialTheme.colorScheme.primary
                     ) {
                         Text(
                             text = "SHOP",
@@ -408,82 +411,120 @@ fun HomeScreen(
             }
         }
 
-        // 3c. Daily Featured Challenge Card (+75 Bonus Coins & +50 XP)
+        // 3c. Daily Featured Challenge 3D Hero Card (+75 Bonus Coins & +50 XP)
         item {
+            val dcCountdown = rememberMidnightCountdown()
+            val dcHeroPreview = if (LocalInspectionMode.current) {
+                painterResource(R.drawable.img_daily_challenge_hero_1798365106573)
+            } else null
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .height(152.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .clickable {
                         onLaunchDailyChallenge(featuredChallengeGame, featuredChallengeDiff)
                     }
                     .testTag("home_daily_challenge_card"),
-                shape = RoundedCornerShape(22.dp),
-                color = if (dailyChallengeCompleted) EmeraldTertiary else AccentViolet,
-                border = BorderStroke(1.8.dp, GoldTrim),
-                shadowElevation = 3.dp
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF1E1B4B),
+                border = BorderStroke(2.dp, if (dailyChallengeCompleted) EmeraldBright else GoldTrim),
+                shadowElevation = 5.dp
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(
-                                if (dailyChallengeCompleted) {
-                                    listOf(EmeraldTertiary, EmeraldBright)
-                                } else {
-                                    listOf(LevelUpPurpleEnd, LevelUpPurpleStart)
-                                }
-                            )
-                        )
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.White.copy(alpha = 0.2f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (dailyChallengeCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.Bolt,
-                                    contentDescription = "Daily Featured Challenge",
-                                    tint = MarigoldBright,
-                                    modifier = Modifier.size(28.dp)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = R.drawable.img_daily_challenge_hero_1798365106573,
+                        contentDescription = "Daily Featured Challenge 3D lightning medal and treasure pouch",
+                        placeholder = dcHeroPreview,
+                        error = dcHeroPreview,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    // Deep indigo scrim on the left for crisp typography readability
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to (if (dailyChallengeCompleted) Color(0xFF064E3B) else Color(0xFF191547)).copy(alpha = 0.94f),
+                                    0.55f to (if (dailyChallengeCompleted) Color(0xFF065F46) else Color(0xFF281F68)).copy(alpha = 0.78f),
+                                    1.0f to Color.Transparent
                                 )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            )
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "DAILY CHALLENGE",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.9.sp,
-                                    color = MarigoldBright
-                                )
                                 Surface(
-                                    shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.2f)
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = if (dailyChallengeCompleted) EmeraldBright else MarigoldBright
                                 ) {
                                     Text(
-                                        text = if (dailyChallengeCompleted) "CLEARED" else "+75c • +50 XP",
+                                        text = if (dailyChallengeCompleted) "CLEARED" else "DAILY CHALLENGE",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.7.sp,
+                                        color = InkOnLight,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = featuredChallengeTier.accent.copy(alpha = 0.9f)
+                                ) {
+                                    Text(
+                                        text = featuredChallengeTier.label.uppercase(),
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                     )
                                 }
                             }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.52f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Timer,
+                                        contentDescription = "Reset countdown",
+                                        tint = MarigoldBright,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = dcCountdown,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = featuredChallengeGame.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
                                 maxLines = 1,
@@ -491,35 +532,74 @@ fun HomeScreen(
                             )
                             Text(
                                 text = if (dailyChallengeCompleted) {
-                                    "Bonus claimed today! Play again for practice."
+                                    "Bonus claimed today! Play again anytime."
                                 } else {
-                                    "${featuredChallengeDiff.label} • Win today for bonus loot"
+                                    "Stage $featuredChallengeStage • Win for bonus treasure"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f),
+                                color = Color.White.copy(alpha = 0.9f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (dailyChallengeCompleted) "PLAY" else "GO",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = InkOnLight,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = if (dailyChallengeCompleted) "✓ Claimed" else "+75c • +50 XP",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MarigoldBright,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (dailyChallengeCompleted) EmeraldBright else MarigoldBright,
+                                shadowElevation = 3.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (dailyChallengeCompleted) "REPLAY" else "PLAY",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = InkOnLight
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        tint = InkOnLight,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 4. Cobalt + Gold-Trimmed Campaign Card with Curved Nature Artwork
+        // 4. Theme + Gold-Trimmed Campaign Card with Curved Nature Artwork
         item {
+            val campaignColor = if (player.darkMode) {
+                LocalAppTheme.current.primaryLight
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val campaignTrim = if (LocalAppTheme.current.id == "classic") GoldTrim else MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -528,15 +608,15 @@ fun HomeScreen(
                     .clickable { onLaunchGame(dailyGame) }
                     .testTag("hero_daily_card"),
                 shape = RoundedCornerShape(24.dp),
-                color = CobaltPrimary,
-                border = BorderStroke(2.dp, GoldTrim),
+                color = campaignColor,
+                border = BorderStroke(2.dp, campaignTrim),
                 shadowElevation = 5.dp
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Right-side kingdom artwork masked cleanly under a cobalt curve
+                    // Right-side kingdom artwork masked cleanly under a themed curve
                     AsyncImage(
                         model = R.drawable.img_kingdom_banner,
-                        contentDescription = "WordVerse 900-stage campaign artwork",
+                        contentDescription = "WordVerse 9,000-stage campaign artwork",
                         placeholder = kingdomPreview,
                         error = kingdomPreview,
                         contentScale = ContentScale.Crop,
@@ -545,7 +625,7 @@ fun HomeScreen(
                             .fillMaxWidth(0.56f)
                             .align(Alignment.CenterEnd)
                     )
-                    // Smooth curved cobalt wave dividing artwork from left text
+                    // Smooth curved wave dividing artwork from left text
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
@@ -560,7 +640,7 @@ fun HomeScreen(
                             lineTo(0f, h)
                             close()
                         }
-                        drawPath(wave, color = CobaltPrimary)
+                        drawPath(wave, color = campaignColor)
                         val strokePath = Path().apply {
                             moveTo(w * 0.56f, 0f)
                             cubicTo(
@@ -569,7 +649,7 @@ fun HomeScreen(
                                 w * 0.52f, h
                             )
                         }
-                        drawPath(strokePath, color = GoldTrim.copy(alpha = 0.7f), style = Stroke(width = 5f))
+                        drawPath(strokePath, color = campaignTrim.copy(alpha = 0.78f), style = Stroke(width = 5f))
                     }
 
                     Column(
@@ -587,7 +667,7 @@ fun HomeScreen(
                                 color = Color.White
                             )
                             Text(
-                                text = " | 900",
+                                text = " | 9,000",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White.copy(alpha = 0.9f)
                             )
@@ -753,19 +833,80 @@ fun HomeScreen(
             )
         }
 
-        // 7. Play Level Selector
+        // 7. Progressive Difficulty Roadmap Strip (replaces manual Beginner/Intermediate/Expert chips)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Play Level", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Difficulty.entries.forEach { diff ->
-                        val selected = player.preferredDifficulty == diff
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectDifficulty(diff) },
-                            label = { Text("${diff.label} (${diff.pointsMultiplier}×)") },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.3.dp, GoldTrimSoft)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Progressive Challenge Roadmap",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "100 stages per game • gets tougher automatically",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.TrendingUp,
+                            contentDescription = "Auto-scaling difficulty",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        com.example.games.StageTier.entries.forEach { tier ->
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = tier.container.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, tier.accent.copy(alpha = 0.35f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = tier.label,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = tier.accent,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = tier.rangeLabel,
+                                        fontSize = 8.sp,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = tier.accent.copy(alpha = 0.85f),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = tier.multiplierText,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = tier.accent
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -840,7 +981,7 @@ fun HomeScreen(
                             Text(
                                 text = "AI Word Master",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = CobaltPrimary
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = if (isSignedIn) "Live Gemini duel" else "Sign in for AI",
@@ -895,7 +1036,7 @@ fun HomeScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp))
                                 )
-                                Text(category.shortTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkOnLight)
+                                Text(category.shortTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 Text("$count games", style = MaterialTheme.typography.labelSmall, color = category.accent)
                             }
                         }
@@ -933,7 +1074,7 @@ fun HomeScreen(
                         Text("Word Story Lab", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text("Create a story from random words", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Rounded.PlayCircleFilled, contentDescription = "Play Word Story", tint = CobaltPrimary, modifier = Modifier.size(32.dp))
+                    Icon(Icons.Rounded.PlayCircleFilled, contentDescription = "Play Word Story", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                 }
             }
         }
@@ -978,7 +1119,7 @@ private fun TopMetricPill(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelLarge,
-                    color = InkOnLight
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -986,7 +1127,7 @@ private fun TopMetricPill(
             text = caption,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
-            color = if (onClick != null) CobaltPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = if (onClick != null) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.padding(top = 2.dp)
         )
@@ -995,11 +1136,13 @@ private fun TopMetricPill(
 
 @Composable
 private fun MiniWheelBadge(modifier: Modifier = Modifier) {
+    val wheelPrimary = MaterialTheme.colorScheme.primary
+    val wheelSecondary = MarigoldBright
     Canvas(modifier = modifier) {
         val d = size.minDimension
         val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
         val arcSize = Size(d, d)
-        val colors = listOf(CobaltPrimary, MarigoldBright, Color.White, CobaltPrimary, MarigoldBright, Color.White, CobaltPrimary, MarigoldBright)
+        val colors = listOf(wheelPrimary, wheelSecondary, Color.White, wheelPrimary, wheelSecondary, Color.White, wheelPrimary, wheelSecondary)
         val sweep = 360f / colors.size
         colors.forEachIndexed { idx, col ->
             drawArc(col, idx * sweep, sweep, true, topLeft, arcSize)

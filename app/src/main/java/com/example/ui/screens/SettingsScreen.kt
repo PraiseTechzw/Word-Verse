@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -49,9 +52,13 @@ import com.example.data.PlayerInventoryState
 import com.example.data.PlayerProfileState
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutFromGoogle
+import com.example.games.AppIconOption
+import com.example.games.AppThemeOption
+import com.example.games.CosmeticsCatalog
 import com.example.games.Difficulty
 import com.example.games.GameCatalog
 import com.example.games.GamificationCatalog
+import com.example.games.TileSkinOption
 import com.example.ui.components.DeveloperContactCard
 import com.example.ui.components.FairPlayInfoDialog
 import com.example.ui.components.FeedbackDialog
@@ -90,6 +97,9 @@ fun SettingsScreenDialog(
     onCheckForUpdates: () -> Unit = {},
     onSubmitRating: (Int) -> Unit = {},
     onSelectDifficulty: (Difficulty) -> Unit,
+    onSelectTheme: (AppThemeOption) -> Unit = {},
+    onSelectTileSkin: (TileSkinOption) -> Unit = {},
+    onSelectAppIcon: (AppIconOption) -> Unit = {},
     onOpenCoinShop: () -> Unit = {},
     onReplayTour: () -> Unit = {},
     onExportProgress: suspend () -> String = { "" },
@@ -134,8 +144,16 @@ fun SettingsScreenDialog(
     var signingIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    val cardBorder = if (player.darkMode) GoldTrim.copy(alpha = 0.35f) else GoldTrim
-    val cardBorderSoft = if (player.darkMode) MaterialTheme.colorScheme.outlineVariant else GoldTrimSoft
+    val activeTheme = LocalAppTheme.current
+    val themePrimary = MaterialTheme.colorScheme.primary
+    val cardBorder = if (player.darkMode) {
+        if (activeTheme.id == "classic") GoldTrim.copy(alpha = 0.35f) else themePrimary.copy(alpha = 0.4f)
+    } else {
+        if (activeTheme.id == "classic") GoldTrim else themePrimary.copy(alpha = 0.32f)
+    }
+    val cardBorderSoft = if (player.darkMode) MaterialTheme.colorScheme.outlineVariant else {
+        if (activeTheme.id == "classic") GoldTrimSoft else themePrimary.copy(alpha = 0.2f)
+    }
     val hasUpdate = updateState is UpdateCheckResult.UpdateAvailable
 
     Dialog(
@@ -235,21 +253,53 @@ fun SettingsScreenDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                val owlPreview = if (LocalInspectionMode.current) painterResource(R.drawable.sticker_3d_owl) else null
+                                val equippedAvatar = remember(extraSettings.activeAvatarId) {
+                                    CosmeticsCatalog.avatarById(extraSettings.activeAvatarId)
+                                }
+                                val avatarPreview = if (LocalInspectionMode.current && equippedAvatar.drawableRes != null) {
+                                    painterResource(equippedAvatar.drawableRes)
+                                } else null
                                 Surface(
-                                    modifier = Modifier.size(54.dp),
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            onDismiss()
+                                            onOpenCoinShop()
+                                        }
+                                        .testTag("settings_avatar_button"),
                                     shape = CircleShape,
-                                    color = CobaltPrimary.copy(alpha = 0.14f),
-                                    border = BorderStroke(2.dp, GoldTrim)
+                                    color = themePrimary.copy(alpha = 0.14f),
+                                    border = BorderStroke(2.2.dp, equippedAvatar.ringColor)
                                 ) {
-                                    AsyncImage(
-                                        model = R.drawable.sticker_3d_owl,
-                                        contentDescription = "Player avatar",
-                                        placeholder = owlPreview,
-                                        error = owlPreview,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(equippedAvatar.bgStart, equippedAvatar.bgEnd)
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (equippedAvatar.drawableRes != null) {
+                                            AsyncImage(
+                                                model = equippedAvatar.drawableRes,
+                                                contentDescription = "Player avatar: ${equippedAvatar.name}",
+                                                placeholder = avatarPreview,
+                                                error = avatarPreview,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Text(
+                                                text = player.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "W",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -345,7 +395,7 @@ fun SettingsScreenDialog(
                                     },
                                     enabled = !signingIn,
                                     shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CobaltPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_google_sign_in_button")
                                 ) {
                                     if (signingIn) {
@@ -369,9 +419,9 @@ fun SettingsScreenDialog(
                         }
                     }
 
-                    // 2. Appearance
+                    // 2. Appearance — Mode, Color Themes, Tile Skins & Home Screen App Icons
                     item {
-                        SettingsSectionHeader(title = "APPEARANCE")
+                        SettingsSectionHeader(title = "APPEARANCE & COSMETICS")
                         Spacer(modifier = Modifier.height(8.dp))
                         SettingsCard(border = cardBorder) {
                             Row(
@@ -379,28 +429,347 @@ fun SettingsScreenDialog(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ThemePreviewOption(
-                                    label = "Warm Cream",
-                                    subtitle = "Light",
+                                    label = "Light Mode",
+                                    subtitle = activeTheme.name,
                                     icon = Icons.Rounded.LightMode,
                                     selected = !player.darkMode,
-                                    previewBg = CreamCanvas,
-                                    previewCard = Color.White,
-                                    previewAccent = CobaltPrimary,
+                                    isDarkPreview = false,
+                                    previewBg = activeTheme.backgroundLight,
+                                    previewCard = activeTheme.surfaceLight,
+                                    previewAccent = activeTheme.primaryLight,
                                     onClick = { onToggleDarkMode(false) },
                                     modifier = Modifier.weight(1f).testTag("theme_light_option")
                                 )
                                 ThemePreviewOption(
-                                    label = "Midnight Ink",
-                                    subtitle = "Dark",
+                                    label = "Dark Mode",
+                                    subtitle = activeTheme.name,
                                     icon = Icons.Rounded.DarkMode,
                                     selected = player.darkMode,
-                                    previewBg = DarkBackground,
-                                    previewCard = DarkSurface,
-                                    previewAccent = MarigoldBright,
+                                    isDarkPreview = true,
+                                    previewBg = activeTheme.backgroundDark,
+                                    previewCard = activeTheme.surfaceDark,
+                                    previewAccent = activeTheme.primaryDarkMode,
                                     onClick = { onToggleDarkMode(true) },
                                     modifier = Modifier.weight(1f).testTag("theme_dark_option")
                                 )
                             }
+
+                            HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
+
+                            // Color Themes Picker (all 5 themes; unlocked = 1-tap apply, locked = open Shop)
+                            SettingsCosmeticHeaderRow(
+                                title = "Color Themes",
+                                countLabel = "${extraSettings.unlockedThemes.size}/${CosmeticsCatalog.themes.size} owned",
+                                onOpenShop = {
+                                    onDismiss()
+                                    onOpenCoinShop()
+                                }
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
+                            ) {
+                                items(CosmeticsCatalog.themes, key = { it.id }) { theme ->
+                                    val owned = theme.id in extraSettings.unlockedThemes
+                                    val active = theme.id == extraSettings.activeThemeId
+                                    val previewBg = if (player.darkMode) theme.backgroundDark else theme.backgroundLight
+                                    val previewAccent = if (player.darkMode) theme.primaryDarkMode else theme.primaryLight
+                                    Surface(
+                                        modifier = Modifier
+                                            .width(120.dp)
+                                            .heightIn(min = 96.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                if (owned) {
+                                                    onSelectTheme(theme)
+                                                } else {
+                                                    onDismiss()
+                                                    onOpenCoinShop()
+                                                }
+                                            }
+                                            .testTag("settings_theme_${theme.id}"),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = previewBg,
+                                        border = BorderStroke(
+                                            width = if (active) 2.2.dp else 1.dp,
+                                            color = if (active) previewAccent else cardBorderSoft
+                                        ),
+                                        shadowElevation = if (active) 3.dp else 0.dp
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    theme.swatchColors.take(3).forEach { swatch ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(13.dp)
+                                                                .clip(CircleShape)
+                                                                .background(swatch)
+                                                        )
+                                                    }
+                                                }
+                                                if (active) {
+                                                    Icon(
+                                                        Icons.Rounded.CheckCircle,
+                                                        contentDescription = "Active theme",
+                                                        tint = previewAccent,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                } else if (!owned) {
+                                                    Icon(
+                                                        Icons.Rounded.Lock,
+                                                        contentDescription = "Locked theme",
+                                                        tint = if (player.darkMode) Color(0xFFA7AEC4) else InkMuted,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = theme.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (player.darkMode) Color.White else InkOnLight,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = when {
+                                                    active -> "ACTIVE"
+                                                    owned -> "TAP TO APPLY"
+                                                    else -> "${theme.costCoins}c • SHOP"
+                                                },
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = when {
+                                                    active -> previewAccent
+                                                    owned -> EmeraldTertiary
+                                                    else -> MarigoldSecondary
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
+
+                            // Tile Skins Picker
+                            SettingsCosmeticHeaderRow(
+                                title = "Letter Tile Skins",
+                                countLabel = "${extraSettings.unlockedTileSkins.size}/${CosmeticsCatalog.tileSkins.size} owned",
+                                onOpenShop = {
+                                    onDismiss()
+                                    onOpenCoinShop()
+                                }
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
+                            ) {
+                                items(CosmeticsCatalog.tileSkins, key = { it.id }) { skin ->
+                                    val owned = skin.id in extraSettings.unlockedTileSkins
+                                    val active = skin.id == extraSettings.activeTileSkinId
+                                    Surface(
+                                        modifier = Modifier
+                                            .width(104.dp)
+                                            .heightIn(min = 96.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                if (owned) {
+                                                    onSelectTileSkin(skin)
+                                                } else {
+                                                    onDismiss()
+                                                    onOpenCoinShop()
+                                                }
+                                            }
+                                            .testTag("settings_tile_skin_${skin.id}"),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(
+                                            width = if (active) 2.2.dp else 1.dp,
+                                            color = if (active) themePrimary else cardBorderSoft
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(skin.lipTint)
+                                                    .padding(bottom = 4.dp)
+                                            ) {
+                                                Surface(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = skin.faceTint,
+                                                    border = BorderStroke(1.2.dp, skin.borderColor)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = "W",
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            fontSize = 15.sp,
+                                                            color = if (skin.darkFace) Color.White else InkOnLight
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = skin.name,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = when {
+                                                    active -> "ACTIVE"
+                                                    owned -> "EQUIP"
+                                                    else -> "${skin.costCoins}c"
+                                                },
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = when {
+                                                    active -> themePrimary
+                                                    owned -> EmeraldTertiary
+                                                    else -> MarigoldSecondary
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
+
+                            // Home Screen App Icons Picker (switches real Android launcher icon!)
+                            SettingsCosmeticHeaderRow(
+                                title = "Home Screen App Icon",
+                                countLabel = "${extraSettings.unlockedAppIcons.size}/${CosmeticsCatalog.appIcons.size} owned",
+                                onOpenShop = {
+                                    onDismiss()
+                                    onOpenCoinShop()
+                                }
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
+                            ) {
+                                items(CosmeticsCatalog.appIcons, key = { it.id }) { iconOpt ->
+                                    val owned = iconOpt.id in extraSettings.unlockedAppIcons
+                                    val active = iconOpt.id == extraSettings.activeAppIconId
+                                    val previewPainter = if (LocalInspectionMode.current) painterResource(iconOpt.drawableRes) else null
+                                    Surface(
+                                        modifier = Modifier
+                                            .width(96.dp)
+                                            .heightIn(min = 104.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                if (owned) {
+                                                    onSelectAppIcon(iconOpt)
+                                                } else {
+                                                    onDismiss()
+                                                    onOpenCoinShop()
+                                                }
+                                            }
+                                            .testTag("settings_app_icon_${iconOpt.id}"),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(
+                                            width = if (active) 2.2.dp else 1.dp,
+                                            color = if (active) iconOpt.frameColor else cardBorderSoft
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.TopEnd) {
+                                                Surface(
+                                                    modifier = Modifier.size(48.dp),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = iconOpt.frameColor.copy(alpha = 0.16f),
+                                                    border = BorderStroke(1.5.dp, iconOpt.frameColor)
+                                                ) {
+                                                    AsyncImage(
+                                                        model = iconOpt.drawableRes,
+                                                        contentDescription = "App icon: ${iconOpt.name}",
+                                                        placeholder = previewPainter,
+                                                        error = previewPainter,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                                if (active) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = themePrimary,
+                                                        border = BorderStroke(1.5.dp, Color.White),
+                                                        modifier = Modifier.size(18.dp).offset(x = 4.dp, y = (-4).dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Check,
+                                                            contentDescription = "Active icon",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.padding(2.dp)
+                                                        )
+                                                    }
+                                                } else if (!owned) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = Color.Black.copy(alpha = 0.65f),
+                                                        modifier = Modifier.size(18.dp).offset(x = 4.dp, y = (-4).dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Lock,
+                                                            contentDescription = "Locked icon",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.padding(3.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = iconOpt.name,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = when {
+                                                    active -> "ACTIVE"
+                                                    owned -> "SET ICON"
+                                                    else -> "${iconOpt.costCoins}c"
+                                                },
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = when {
+                                                    active -> themePrimary
+                                                    owned -> EmeraldTertiary
+                                                    else -> MarigoldSecondary
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsToggleRow(
                                 icon = Icons.Rounded.AutoAwesome,
@@ -423,41 +792,41 @@ fun SettingsScreenDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                SettingsIconBadge(Icons.Rounded.Tune, CobaltPrimary)
+                                SettingsIconBadge(Icons.Rounded.TrendingUp, themePrimary)
                                 Column {
-                                    Text("Default Difficulty", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("Applies when launching new challenges", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Adaptive Stage Progression", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("Every game climbs automatically through 100 stages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Difficulty.entries.forEach { diff ->
-                                    val selected = player.preferredDifficulty == diff
-                                    val bg by animateColorAsState(if (selected) CobaltPrimary else MaterialTheme.colorScheme.surfaceVariant, label = "diffBg")
-                                    val fg by animateColorAsState(if (selected) Color.White else MaterialTheme.colorScheme.onSurface, label = "diffFg")
+                                com.example.games.StageTier.entries.forEach { tier ->
                                     Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                onSelectDifficulty(diff)
-                                                SoundFeedback.tap(view)
-                                            }
-                                            .testTag("settings_diff_${diff.name.lowercase()}"),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = bg,
-                                        border = BorderStroke(1.2.dp, if (selected) CobaltPrimary else cardBorderSoft)
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = tier.container.copy(alpha = 0.72f),
+                                        border = BorderStroke(1.dp, tier.accent.copy(alpha = 0.35f))
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(vertical = 8.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            Text(diff.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg)
-                                            Text("${diff.pointsMultiplier}× pts", fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily, color = fg.copy(alpha = 0.85f))
+                                            Text(
+                                                text = tier.label,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = tier.accent,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = tier.rangeLabel,
+                                                fontSize = 8.sp,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                color = tier.accent.copy(alpha = 0.85f),
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
@@ -502,7 +871,7 @@ fun SettingsScreenDialog(
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsToggleRow(
                                 icon = Icons.AutoMirrored.Rounded.ExitToApp,
-                                iconTint = CobaltPrimary,
+                                iconTint = themePrimary,
                                 title = "Confirm Before Exiting Game",
                                 subtitle = "Ask before leaving an active stage",
                                 checked = extraSettings.confirmExitGame,
@@ -527,10 +896,10 @@ fun SettingsScreenDialog(
                     item {
                         SettingsSectionHeader(title = "UPDATES & WHAT'S NEW")
                         Spacer(modifier = Modifier.height(8.dp))
-                        SettingsCard(border = if (hasUpdate) CobaltPrimary else cardBorder) {
+                        SettingsCard(border = if (hasUpdate) themePrimary else cardBorder) {
                             SettingsNavRow(
                                 icon = Icons.Rounded.SystemUpdate,
-                                iconTint = if (hasUpdate) MarigoldSecondary else CobaltPrimary,
+                                iconTint = if (hasUpdate) MarigoldSecondary else themePrimary,
                                 title = if (hasUpdate) "Update Available!" else "Update Hub & Changelog",
                                 subtitle = when (updateState) {
                                     is UpdateCheckResult.UpdateAvailable -> "Tap to review & download ${updateState.latestVersion}"
@@ -587,6 +956,29 @@ fun SettingsScreenDialog(
                             )
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsNavRow(
+                                icon = Icons.Rounded.MarkEmailRead,
+                                iconTint = if (ReminderScheduler.hasNotificationPermission(context)) EmeraldTertiary else AccentViolet,
+                                title = "Test Streak Notification",
+                                subtitle = if (ReminderScheduler.hasNotificationPermission(context)) "Notifications active • Tap to send a live test"
+                                else "Grant permission to receive daily streak nudges",
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !ReminderScheduler.hasNotificationPermission(context)
+                                    ) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        val sent = ReminderScheduler.sendTestNotification(context)
+                                        Toast.makeText(
+                                            context,
+                                            if (sent) "Test notification sent!" else "Check notification settings in Android.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                testTag = "settings_test_notification_row"
+                            )
+                            HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
+                            SettingsNavRow(
                                 icon = Icons.Rounded.Storefront,
                                 iconTint = MarigoldSecondary,
                                 title = "Coin Shop & Boosters",
@@ -600,7 +992,7 @@ fun SettingsScreenDialog(
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsNavRow(
                                 icon = Icons.Rounded.IosShare,
-                                iconTint = CobaltPrimary,
+                                iconTint = themePrimary,
                                 title = "Export Progress Summary",
                                 subtitle = "Share or back up a text snapshot of your stats",
                                 onClick = {
@@ -657,11 +1049,11 @@ fun SettingsScreenDialog(
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsNavRow(
                                 icon = Icons.Rounded.Share,
-                                iconTint = CobaltPrimary,
+                                iconTint = themePrimary,
                                 title = "Share WordVerse with Friends",
                                 subtitle = "Challenge friends to beat your ${player.totalPoints} pts!",
                                 onClick = {
-                                    val shareMsg = "I'm playing WordVerse (90 word games, 900 stages!) and I've scored ${player.totalPoints} pts at Level ${GamificationCatalog.levelForXp(player.xp)}. Can you beat my score? #WordVerse"
+                                    val shareMsg = "I'm playing WordVerse (90 word games, 9,000 stages!) and I've scored ${player.totalPoints} pts at Level ${GamificationCatalog.levelForXp(player.xp)}. Can you beat my score? #WordVerse"
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_SUBJECT, "Try WordVerse!")
@@ -714,7 +1106,7 @@ fun SettingsScreenDialog(
                             HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
                             SettingsNavRow(
                                 icon = Icons.Rounded.Gavel,
-                                iconTint = CobaltPrimary,
+                                iconTint = themePrimary,
                                 title = "Terms & Open Source Licenses",
                                 subtitle = "Fair play rules & library credits",
                                 onClick = { showTermsDialog = true },
@@ -729,14 +1121,16 @@ fun SettingsScreenDialog(
                                 Surface(
                                     modifier = Modifier.size(48.dp),
                                     shape = RoundedCornerShape(14.dp),
-                                    color = CobaltPrimary.copy(alpha = 0.12f),
+                                    color = themePrimary.copy(alpha = 0.12f),
                                     border = BorderStroke(1.2.dp, GoldTrim)
                                 ) {
+                                    val activeIcon = com.example.games.CosmeticsCatalog.appIconById(extraSettings.activeAppIconId)
+                                    val activeIconPreview = if (LocalInspectionMode.current) painterResource(activeIcon.drawableRes) else null
                                     AsyncImage(
-                                        model = R.drawable.ic_wordverse_fg,
-                                        contentDescription = "WordVerse icon",
-                                        placeholder = iconPreview,
-                                        error = iconPreview,
+                                        model = activeIcon.drawableRes,
+                                        contentDescription = "WordVerse icon: ${activeIcon.name}",
+                                        placeholder = activeIconPreview,
+                                        error = activeIconPreview,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -988,7 +1382,7 @@ fun SettingsToggleRow(
             modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = CobaltPrimary
+                checkedTrackColor = MaterialTheme.colorScheme.primary
             )
         )
     }
@@ -1001,7 +1395,7 @@ private fun SettingsNavRow(
     title: String,
     subtitle: String,
     trailingBadge: String? = null,
-    trailingBadgeColor: Color = CobaltPrimary,
+    trailingBadgeColor: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
     onClick: () -> Unit,
     testTag: String? = null
@@ -1058,19 +1452,59 @@ private fun SettingsNavRow(
 }
 
 @Composable
+private fun SettingsCosmeticHeaderRow(
+    title: String,
+    countLabel: String,
+    onOpenShop: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = countLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        TextButton(
+            onClick = onOpenShop,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Storefront,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Shop", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
 private fun ThemePreviewOption(
     label: String,
     subtitle: String,
     icon: ImageVector,
     selected: Boolean,
+    isDarkPreview: Boolean,
     previewBg: Color,
     previewCard: Color,
     previewAccent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activeAccent = MaterialTheme.colorScheme.primary
     val borderColor by animateColorAsState(
-        targetValue = if (selected) CobaltPrimary else MaterialTheme.colorScheme.outlineVariant,
+        targetValue = if (selected) activeAccent else MaterialTheme.colorScheme.outlineVariant,
         label = "themeBorder"
     )
     Surface(
@@ -1093,7 +1527,7 @@ private fun ThemePreviewOption(
             ) {
                 Icon(imageVector = icon, contentDescription = null, tint = previewAccent, modifier = Modifier.size(18.dp))
                 if (selected) {
-                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = CobaltPrimary, modifier = Modifier.size(18.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = activeAccent, modifier = Modifier.size(18.dp))
                 }
             }
             Surface(
@@ -1112,8 +1546,19 @@ private fun ThemePreviewOption(
                 }
             }
             Column {
-                Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = if (previewBg == DarkBackground) Color.White else InkOnLight)
-                Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = if (previewBg == DarkBackground) Color(0xFFA7AEC4) else InkMuted)
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isDarkPreview) Color.White else InkOnLight
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (isDarkPreview) Color(0xFFA7AEC4) else InkMuted
+                )
             }
         }
     }

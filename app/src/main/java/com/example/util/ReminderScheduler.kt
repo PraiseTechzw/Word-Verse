@@ -106,8 +106,10 @@ object ReminderScheduler {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setColor(0xFF2953E5.toInt())
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
@@ -121,6 +123,20 @@ object ReminderScheduler {
             false
         }
     }
+
+    fun showAchievementNotification(context: Context, badgeTitle: String, xpReward: Int): Boolean =
+        showReminderNotification(
+            context = context,
+            title = "Achievement Unlocked: $badgeTitle",
+            body = "You earned +$xpReward XP in WordVerse! Tap to view your Trophy Hall."
+        )
+
+    fun sendTestNotification(context: Context): Boolean =
+        showReminderNotification(
+            context = context,
+            title = "WordVerse Reminders Active!",
+            body = "Daily streak nudges are ready for 7:00 PM so you never miss your free spin or daily bonus."
+        )
 
     private fun buildReceiverPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java)

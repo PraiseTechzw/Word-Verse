@@ -14,11 +14,15 @@ import com.example.data.local.LocalGameProgress
 import com.example.data.local.LocalMatchHistory
 import com.example.data.local.LocalStageProgress
 import com.example.firebase.CloudLeaderboardEntry
+import com.example.firebase.CloudTournamentEntry
 import com.example.firebase.WordAiRepository
+import com.example.games.AchievementBadge
+import com.example.games.AppIconOption
 import com.example.games.AppThemeOption
 import com.example.games.AvatarOption
 import com.example.games.DailyQuestDef
 import com.example.games.Difficulty
+import com.example.games.GameCatalog
 import com.example.games.GameDefinition
 import com.example.games.ShopBundle
 import com.example.games.StickerItem
@@ -38,6 +42,13 @@ sealed interface LeaderboardUiState {
     data object Loading : LeaderboardUiState
     data class Success(val entries: List<CloudLeaderboardEntry>) : LeaderboardUiState
     data class Error(val message: String) : LeaderboardUiState
+}
+
+sealed interface TournamentStandingsUiState {
+    data object SignedOut : TournamentStandingsUiState
+    data object Loading : TournamentStandingsUiState
+    data class Success(val entries: List<CloudTournamentEntry>) : TournamentStandingsUiState
+    data class Error(val message: String) : TournamentStandingsUiState
 }
 
 class WordVerseViewModel(
@@ -94,11 +105,41 @@ class WordVerseViewModel(
     private val _pendingLevelUp = MutableStateFlow<Int?>(null)
     val pendingLevelUp: StateFlow<Int?> = _pendingLevelUp.asStateFlow()
 
+    private val _pendingAchievement = MutableStateFlow<AchievementBadge?>(null)
+    val pendingAchievement: StateFlow<AchievementBadge?> = _pendingAchievement.asStateFlow()
+
+    private val _coinBurstEvent = MutableStateFlow<Pair<Int, Int>?>(null)
+    val coinBurstEvent: StateFlow<Pair<Int, Int>?> = _coinBurstEvent.asStateFlow()
+    private var burstSeq = 0
+
     private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
     val updateState: StateFlow<UpdateCheckResult> = _updateState.asStateFlow()
 
     fun dismissLevelUp() {
         _pendingLevelUp.value = null
+    }
+
+    fun dismissAchievement() {
+        _pendingAchievement.value = null
+    }
+
+    fun consumeCoinBurst() {
+        _coinBurstEvent.value = null
+    }
+
+    private fun emitCoinBurst(amount: Int) {
+        if (amount > 0) {
+            burstSeq += 1
+            _coinBurstEvent.value = burstSeq to amount
+        }
+    }
+
+    private fun emitAchievementTitles(titles: List<String>) {
+        val firstTitle = titles.firstOrNull() ?: return
+        val badge = GameCatalog.badges.firstOrNull { it.title == firstTitle }
+        if (badge != null) {
+            _pendingAchievement.value = badge
+        }
     }
 
     init {
@@ -145,6 +186,7 @@ class WordVerseViewModel(
             if (ok) {
                 val after = repository.getCurrentLevel()
                 if (after > before) _pendingLevelUp.value = after
+                emitCoinBurst(quest.rewardCoins)
                 _toastMessage.value = "Quest done! +${quest.rewardCoins} coins & +${quest.rewardXp} XP!"
             }
         }
@@ -222,6 +264,40 @@ class WordVerseViewModel(
                 else -> "Unlocked ${avatar.name} avatar!"
             }
         }
+    }
+
+    fun buyOrEquipAppIcon(icon: AppIconOption) {
+        viewModelScope.launch {
+            val alreadyOwned = icon.id in extraSettings.value.unlockedAppIcons
+            val ok = repository.purchaseAppIcon(icon)
+            if (ok) SoundFeedback.purchase() else SoundFeedback.wrong()
+            _toastMessage.value = when {
+                !ok -> "Need ${icon.costCoins} coins for ${icon.name} icon."
+                alreadyOwned -> "Home screen icon changed to ${icon.name}! It may take a few seconds to refresh."
+                else -> "Unlocked ${icon.name} icon! Updating home screen icon..."
+            }
+        }
+    }
+
+    fun selectUnlockedTheme(theme: AppThemeOption) {
+        if (theme.id !in extraSettings.value.unlockedThemes) return
+        repository.applyActiveTheme(theme.id)
+        SoundFeedback.purchase()
+        _toastMessage.value = "Applied theme: ${theme.name}!"
+    }
+
+    fun selectUnlockedTileSkin(skin: TileSkinOption) {
+        if (skin.id !in extraSettings.value.unlockedTileSkins) return
+        repository.applyActiveTileSkin(skin.id)
+        SoundFeedback.purchase()
+        _toastMessage.value = "Equipped tile skin: ${skin.name}!"
+    }
+
+    fun selectUnlockedAppIcon(icon: AppIconOption) {
+        if (icon.id !in extraSettings.value.unlockedAppIcons) return
+        repository.applyActiveAppIcon(icon.id)
+        SoundFeedback.purchase()
+        _toastMessage.value = "Home screen icon changed to ${icon.name}! Refresh takes a moment."
     }
 
     suspend fun spendForHint(): SpendFeedback = repository.consumeHintTokenOrCoins()
@@ -345,6 +421,7 @@ class WordVerseViewModel(
             if (res.claimed) {
                 val after = repository.getCurrentLevel()
                 if (after > before) _pendingLevelUp.value = after
+                emitCoinBurst(res.coinsEarned)
                 _toastMessage.value = when {
                     res.streakFreezeUsed -> "Streak Freeze saved your ${res.newStreakDays}d streak! +${res.coinsEarned} coins"
                     res.streakReset -> "Daily gift: +${res.coinsEarned} coins (streak reset to day 1)"
@@ -356,6 +433,27 @@ class WordVerseViewModel(
         }
     }
 
+    fun observeTournamentStandings(tournamentId: String): Flow<TournamentStandingsUiState> {
+        if (signedInUserId.isNullOrBlank()) {
+            return flowOf(TournamentStandingsUiState.SignedOut)
+        }
+        val raw = repository.observeTournamentIfSignedIn(tournamentId)
+            ?: return flowOf(TournamentStandingsUiState.SignedOut)
+        return raw.map<List<CloudTournamentEntry>, TournamentStandingsUiState> {
+            TournamentStandingsUiState.Success(it)
+        }.onStart {
+            emit(TournamentStandingsUiState.Loading)
+        }.catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w("WordVerseVM", "Tournament standings error", rootError)
+            emit(TournamentStandingsUiState.Error(rootError.message ?: "Unable to load tournament standings."))
+        }
+    }
+
     suspend fun recordGameFinished(
         game: GameDefinition,
         difficulty: Difficulty,
@@ -364,7 +462,9 @@ class WordVerseViewModel(
         durationSeconds: Int,
         stageNumber: Int = 1,
         starsEarned: Int = if (won) 2 else 0,
-        isDailyChallenge: Boolean = false
+        isDailyChallenge: Boolean = false,
+        tournamentId: String? = null,
+        tournamentTitle: String? = null
     ): GameFinishSummary {
         val summary = repository.recordGameResult(
             game = game,
@@ -375,11 +475,38 @@ class WordVerseViewModel(
             stageNumber = stageNumber,
             starsEarned = starsEarned
         )
+        if (summary.newlyUnlockedBadges.isNotEmpty()) {
+            emitAchievementTitles(summary.newlyUnlockedBadges)
+        }
+        if (won && summary.earnedCoins > 0) {
+            emitCoinBurst(summary.earnedCoins)
+        }
         if (won && isDailyChallenge) {
             val claimedBonus = repository.claimDailyChallengeBonus()
             if (claimedBonus) {
                 SoundFeedback.coin()
+                emitCoinBurst(75)
                 _toastMessage.value = "Daily Challenge cleared! Bonus +75 coins & +50 XP!"
+            }
+        }
+        if (!tournamentId.isNullOrBlank()) {
+            if (won) {
+                repository.awardTournamentWinBonus(coinsBonus = 45, xpBonus = 30)
+                emitCoinBurst(45)
+            }
+            if (!signedInUserId.isNullOrBlank()) {
+                val postRes = repository.submitTournamentScore(
+                    tournamentId = tournamentId,
+                    gameNumber = game.number,
+                    score = summary.earnedScore.coerceAtLeast(rawScore),
+                    won = won
+                )
+                postRes.onSuccess {
+                    val label = tournamentTitle?.takeIf { it.isNotBlank() } ?: "Tournament"
+                    _toastMessage.value = "$label score posted live! +${summary.earnedScore} pts"
+                }.onFailure { err ->
+                    Log.w("WordVerseVM", "Failed posting tournament score", err)
+                }
             }
         }
         return summary

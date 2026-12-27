@@ -164,22 +164,27 @@ object WordSearchAndHuntBank {
         seed: Int
     ): SearchLevelConfig {
         val cat = searchCategories[categoryIndex.mod(searchCategories.size)]
-        val stage = stageNumber.coerceIn(1, 10)
+        val stage = stageNumber.coerceIn(1, GameCatalog.STAGES_PER_GAME)
         val rng = Random(seed + stage * 31 + categoryIndex * 17)
 
-        val gridSize = when (difficulty) {
-            Difficulty.BEGINNER -> if (stage <= 5) 6 else 7
-            Difficulty.INTERMEDIATE -> if (stage <= 5) 8 else 8
-            Difficulty.EXPERT -> if (stage <= 5) 9 else 10
+        val gridSize = when {
+            stage <= 10 -> 6
+            stage <= 25 -> 7
+            stage <= 45 -> 8
+            stage <= 70 -> 9
+            else -> 10
         }
-        val targetCount = when (difficulty) {
-            Difficulty.BEGINNER -> if (stage <= 4) 5 else 6
-            Difficulty.INTERMEDIATE -> if (stage <= 5) 7 else 8
-            Difficulty.EXPERT -> if (stage <= 5) 9 else 10
+        val targetCount = when {
+            stage <= 10 -> 5
+            stage <= 25 -> 6
+            stage <= 45 -> 7
+            stage <= 65 -> 8
+            stage <= 85 -> 9
+            else -> 10
         }
 
-        val allowDiagonal = difficulty != Difficulty.BEGINNER || stage >= 7
-        val allowReverse = difficulty == Difficulty.EXPERT || (difficulty == Difficulty.INTERMEDIATE && stage >= 7)
+        val allowDiagonal = stage >= 16
+        val allowReverse = stage >= 36
 
         val directions = buildList {
             add(0 to 1)   // Right →
@@ -340,16 +345,17 @@ object WordSearchAndHuntBank {
         seed: Int,
         categoryFilter: String? = null
     ): HuntLevelConfig {
-        val stage = stageNumber.coerceIn(1, 10)
+        val stage = stageNumber.coerceIn(1, GameCatalog.STAGES_PER_GAME)
+        val autoDiff = GameCatalog.difficultyForStage(stage)
         val filtered = huntCategoryPacks.filter { pack ->
-            val diffMatch = pack.difficulty == difficulty
+            val diffMatch = pack.difficulty == autoDiff
             val catMatch = categoryFilter == null || pack.category.equals(categoryFilter, ignoreCase = true)
             diffMatch && catMatch
         }.ifEmpty {
-            huntCategoryPacks.filter { it.difficulty == difficulty }
+            huntCategoryPacks.filter { it.difficulty == autoDiff }
         }.ifEmpty { huntCategoryPacks }
 
-        val pack = filtered[seed.mod(filtered.size)]
+        val pack = filtered[(seed + stage).mod(filtered.size)]
         val upperLetters = pack.letters.uppercase()
 
         // Strictly verify every candidate word can be formed from the exact wheel letters
@@ -360,10 +366,13 @@ object WordSearchAndHuntBank {
             .distinct()
             .toList()
 
-        val targetCount = when (difficulty) {
-            Difficulty.BEGINNER -> if (stage <= 4) 4 else 5
-            Difficulty.INTERMEDIATE -> if (stage <= 5) 6 else 7
-            Difficulty.EXPERT -> if (stage <= 5) 7 else 9
+        val targetCount = when {
+            stage <= 10 -> 4
+            stage <= 25 -> 5
+            stage <= 45 -> 6
+            stage <= 65 -> 7
+            stage <= 85 -> 8
+            else -> 9
         }.coerceAtMost(verifiedAll.size)
 
         // Prioritize the pack's own longest signature words first so every level feels crafted & rewarding
@@ -396,11 +405,8 @@ object WordSearchAndHuntBank {
         val targetSet = sortedTargets.toSet()
         val bonusSet = verifiedAll.filter { it !in targetSet }.toSet()
 
-        val tierLabel = when (difficulty) {
-            Difficulty.BEGINNER -> "${upperLetters.length} Letters • Easy"
-            Difficulty.INTERMEDIATE -> "${upperLetters.length} Letters • Medium"
-            Difficulty.EXPERT -> "${upperLetters.length} Letters • Hard"
-        }
+        val stageTier = GameCatalog.stageTierFor(stage)
+        val tierLabel = "${upperLetters.length} Letters • ${stageTier.label}"
 
         return HuntLevelConfig(
             pack = pack,

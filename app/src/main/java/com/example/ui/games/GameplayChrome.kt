@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldTertiary
+import com.example.ui.theme.InkOnLight
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTileSkin
 import com.example.ui.theme.MarigoldBright
@@ -269,14 +271,24 @@ fun TactileKeySurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val skin = LocalTileSkin.current
-    val isNeutralTile = skin.id != "classic" &&
-        containerColor.luminance() > 0.72f &&
-        lipColor.luminance() > 0.45f
-    val resolvedFace = if (isNeutralTile && !skin.darkFace) skin.faceTint else containerColor
-    val resolvedLip = if (isNeutralTile && !skin.darkFace) skin.lipTint else lipColor
+    val cs = MaterialTheme.colorScheme
+    val isNeutralLight = containerColor.luminance() > 0.72f && lipColor.luminance() > 0.42f
+    val isNeutralDark = containerColor == cs.surface ||
+        containerColor == cs.surfaceVariant ||
+        containerColor == cs.surfaceContainerHigh ||
+        containerColor == cs.surfaceContainer
+    val isNeutralTile = skin.id != "classic" && (isNeutralLight || isNeutralDark)
+
+    val resolvedFace = if (isNeutralTile) skin.faceTint else containerColor
+    val resolvedLip = if (isNeutralTile) skin.lipTint else lipColor
     val resolvedBorder = if (isNeutralTile) {
-        BorderStroke(1.2.dp, skin.borderColor)
+        BorderStroke(1.3.dp, skin.borderColor)
     } else border
+    val resolvedContentColor = if (isNeutralTile) {
+        if (skin.darkFace) Color.White else InkOnLight
+    } else {
+        LocalContentColor.current
+    }
 
     Box(
         modifier = modifier
@@ -291,6 +303,7 @@ fun TactileKeySurface(
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
             shape = shape,
             color = resolvedFace,
+            contentColor = resolvedContentColor,
             border = resolvedBorder
         ) {
             Box(
@@ -299,9 +312,9 @@ fun TactileKeySurface(
                     Modifier.background(
                         Brush.linearGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = if (skin.darkFace) 0.16f else 0.34f),
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.14f)
+                                if (skin.darkFace) skin.borderColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.16f)
                             )
                         )
                     )

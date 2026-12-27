@@ -67,3 +67,20 @@ data class CloudLeaderboardEntry(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CloudTournamentEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val tournamentId: String = "",
+    val displayName: String = "Player",
+    val avatarInitial: String = "P",
+    val bestScore: Long = 0L,
+    val runs: Long = 1L,
+    val wins: Long = 0L,
+    val gameNumber: Long = 1L,
+    val visible: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)

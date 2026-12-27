@@ -50,7 +50,13 @@ fun HangmanMissingGameScreen(
     onExposeHintContext: (String) -> Unit
 ) {
     val view = LocalView.current
-    val pair = remember(seed) { WordBank.missingWords[seed % WordBank.missingWords.size] }
+    val pair = remember(seed, game.number) {
+        com.example.games.AntiRepeatDeck.pick(
+            pool = WordBank.missingWords,
+            index = seed,
+            deckSalt = 419 + game.number * 13
+        )
+    }
     val target = pair.first.uppercase()
     val clue = pair.second
     val isMissingVowels = game.number == 81

@@ -83,17 +83,18 @@ fun ActiveGameHostScreen(
     val animationsOn = LocalAnimationsEnabled.current
     val helpfulHintsOn = LocalHelpfulHintsEnabled.current
 
-    var activeDifficulty by remember(game.number, difficulty) { mutableStateOf(difficulty) }
     var currentStage by remember(game.number, initialStage) {
         mutableStateOf(initialStage.coerceIn(1, GameCatalog.STAGES_PER_GAME))
     }
-    var retryOffset by remember(game.number, currentStage, activeDifficulty) { mutableStateOf(0) }
-    val sessionSeed = remember(game.number, currentStage, activeDifficulty, retryOffset) {
-        (game.number * 37 + currentStage * 13 + activeDifficulty.ordinal * 29 + retryOffset * 7).coerceAtLeast(1)
+    val activeTier = remember(currentStage) { GameCatalog.stageTierFor(currentStage) }
+    val activeDifficulty = activeTier.difficulty
+    var retryOffset by remember(game.number, currentStage) { mutableStateOf(0) }
+    val sessionSeed = remember(game.number, currentStage, retryOffset) {
+        (game.number * 97 + currentStage + retryOffset).coerceAtLeast(1)
     }
-    var liveScore by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf(0) }
-    var elapsedSeconds by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf(0) }
-    var result by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf<FinishedResult?>(null) }
+    var liveScore by remember(sessionSeed, game.number, currentStage) { mutableStateOf(0) }
+    var elapsedSeconds by remember(sessionSeed, game.number, currentStage) { mutableStateOf(0) }
+    var result by remember(sessionSeed, game.number, currentStage) { mutableStateOf<FinishedResult?>(null) }
 
     val requestBack: () -> Unit = {
         if (confirmExitGame && result == null && liveScore > 0) {
@@ -120,17 +121,10 @@ fun ActiveGameHostScreen(
         transitionTick += 1
     }
 
-    val nextDifficulty = remember(activeDifficulty) {
-        when (activeDifficulty) {
-            Difficulty.BEGINNER -> Difficulty.INTERMEDIATE
-            Difficulty.INTERMEDIATE -> Difficulty.EXPERT
-            Difficulty.EXPERT -> null
-        }
-    }
-
-    val baseTimer = if (game.isTimed) game.timerOverrideSeconds ?: activeDifficulty.timeSeconds else null
-    val initialTimer = baseTimer?.let { (it - ((currentStage - 1) * 2)).coerceAtLeast(25) }
-    var timeLeft by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf(initialTimer) }
+    val initialTimer = if (game.isTimed) {
+        GameCatalog.timeLimitForStage(currentStage, game.timerOverrideSeconds)
+    } else null
+    var timeLeft by remember(sessionSeed, game.number, currentStage) { mutableStateOf(initialTimer) }
 
     var hintContext by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf("") }
     var aiHintText by remember(sessionSeed, game.number, currentStage, activeDifficulty) { mutableStateOf<String?>(null) }
@@ -438,25 +432,8 @@ fun ActiveGameHostScreen(
                     leveledUpFromTo = r.leveledUpFromTo,
                     newlyUnlockedStickers = r.newlyUnlockedStickers,
                     newlyUnlockedBadges = r.newlyUnlockedBadges,
-                    nextDifficulty = nextDifficulty,
-                    onAdvanceDifficulty = nextDifficulty?.let { nd ->
-                        {
-                            result = null
-                            liveScore = 0
-                            elapsedSeconds = 0
-                            aiHintText = null
-                            retryOffset = 0
-                            activeDifficulty = nd
-                            currentStage = 1
-                            onChangeDifficulty(nd)
-                            triggerTransition(
-                                eyebrow = "LEVEL UP • ${nd.pointsMultiplier}× POINTS",
-                                headline = nd.label,
-                                subtitle = "${game.title} • Stage 1 of ${GameCatalog.STAGES_PER_GAME}",
-                                accent = AccentViolet
-                            )
-                        }
-                    },
+                    nextDifficulty = null,
+                    onAdvanceDifficulty = null,
                     onPlayAgain = {
                         result = null
                         liveScore = 0
@@ -467,18 +444,22 @@ fun ActiveGameHostScreen(
                     },
                     onNextStage = if (currentStage < GameCatalog.STAGES_PER_GAME) {
                         {
+                            val prevStage = currentStage
                             val upcomingStage = currentStage + 1
+                            val upcomingTier = GameCatalog.stageTierFor(upcomingStage)
+                            val promoted = GameCatalog.isTierPromotion(prevStage, upcomingStage)
                             result = null
                             liveScore = 0
                             elapsedSeconds = 0
                             aiHintText = null
                             retryOffset = 0
                             currentStage = upcomingStage
+                            onChangeDifficulty(upcomingTier.difficulty)
                             triggerTransition(
-                                eyebrow = "NEXT STAGE • ${activeDifficulty.label}",
-                                headline = "Stage $upcomingStage / ${GameCatalog.STAGES_PER_GAME}",
-                                subtitle = game.title,
-                                accent = game.category.accent
+                                eyebrow = if (promoted) "TIER UP • ${upcomingTier.multiplierText} POINTS" else "NEXT STAGE • ${upcomingTier.label}",
+                                headline = if (promoted) "${upcomingTier.label} Tier" else "Stage $upcomingStage / ${GameCatalog.STAGES_PER_GAME}",
+                                subtitle = if (promoted) "Stage $upcomingStage • ${game.title}" else game.title,
+                                accent = upcomingTier.accent
                             )
                         }
                     } else null,
@@ -488,7 +469,7 @@ fun ActiveGameHostScreen(
                         triggerTransition(
                             eyebrow = "GAME #${nextGame.number}",
                             headline = nextGame.title,
-                            subtitle = "Stage 1 • ${activeDifficulty.label}",
+                            subtitle = "Stage 1 of ${GameCatalog.STAGES_PER_GAME} • Warm-Up",
                             accent = nextGame.category.accent
                         )
                         onOpenNextGame(nextGame)

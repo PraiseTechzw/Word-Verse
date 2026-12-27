@@ -219,6 +219,8 @@ fun DailyLuckyWheelDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Glossy 8-slice Wheel with gold rim & pearl dots
+                    val hubPrimary = MaterialTheme.colorScheme.primary
+                    val hubHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                     Box(
                         modifier = Modifier
                             .size(268.dp)
@@ -285,7 +287,7 @@ fun DailyLuckyWheelDialog(
                             drawCircle(color = WheelRimGold, radius = d * 0.165f)
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFF60A5FA), CobaltPrimary),
+                                    colors = listOf(hubHighlight, hubPrimary),
                                     center = Offset(size.width / 2f - 8f, size.height / 2f - 8f),
                                     radius = d * 0.18f
                                 ),
@@ -451,8 +453,8 @@ fun StickerAlbumDialog(
                         .fillMaxWidth()
                         .height(9.dp)
                         .clip(RoundedCornerShape(5.dp)),
-                    color = CobaltPrimary,
-                    trackColor = CreamWarmPill
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
 
                 inspected?.let { item ->
@@ -590,8 +592,8 @@ fun InteractiveQuestsCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
-                color = CobaltPrimary,
-                trackColor = CreamWarmPill
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 
             quests.forEach { quest ->
@@ -617,9 +619,9 @@ fun InteractiveQuestsCard(
                             .clip(CircleShape)
                             .background(
                                 when {
-                                    claimed -> CobaltPrimary
+                                    claimed -> MaterialTheme.colorScheme.primary
                                     ready -> EmeraldTertiary
-                                    else -> CreamWarmPill
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
                                 }
                             ),
                         contentAlignment = Alignment.Center
