@@ -28,7 +28,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -111,12 +114,51 @@ fun DailyLuckyWheelDialog(
         onDismissRequest = { if (!spinning) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val density = LocalDensity.current
+        val sliceFontPx = with(density) { 10.5.sp.toPx() }
+        val wheelLabelPaint = remember(sliceFontPx) {
+            android.graphics.Paint().apply {
+                isAntiAlias = true
+                textSize = sliceFontPx
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            }
+        }
+        val bgTop = MaterialTheme.colorScheme.background
+        val bgCard = MaterialTheme.colorScheme.surface
+        val onBg = MaterialTheme.colorScheme.onBackground
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamCanvas.copy(alpha = 0.96f))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            bgTop.copy(alpha = 0.98f),
+                            MarigoldContainer.copy(alpha = 0.25f),
+                            bgTop.copy(alpha = 0.98f)
+                        )
+                    )
+                )
         ) {
-            // Subtle Sticker Album pastel grid backdrop matching the Daily Bonus showcase
+            // Subtle sunburst rays radiating behind the wheel card
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val c = Offset(size.width / 2f, size.height * 0.50f)
+                val rayLen = maxOf(size.width, size.height) * 0.9f
+                val rayCount = 12
+                for (i in 0 until rayCount) {
+                    val startA = i * (360f / rayCount)
+                    drawArc(
+                        color = MarigoldBright.copy(alpha = 0.06f),
+                        startAngle = startA,
+                        sweepAngle = 360f / (rayCount * 2),
+                        useCenter = true,
+                        topLeft = Offset(c.x - rayLen, c.y - rayLen),
+                        size = Size(rayLen * 2f, rayLen * 2f)
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -128,113 +170,103 @@ fun DailyLuckyWheelDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "WordVerse",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MarigoldSecondary
-                    )
-                    Text(
-                        text = "Daily Bonus",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InkOnLight
-                    )
+                    Column {
+                        Text(
+                            text = "Lucky Wheel",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = onBg
+                        )
+                        Text(
+                            text = "Spin daily for coins, XP & 3D stickers!",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, GoldTrimSoft)
+                            color = MarigoldContainer,
+                            border = BorderStroke(1.2.dp, GoldTrim)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = MarigoldBright, modifier = Modifier.size(16.dp))
-                                Text("$coins", fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, color = InkOnLight)
+                                Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = MarigoldSecondary, modifier = Modifier.size(16.dp))
+                                Text("%,d".format(coins), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelLarge, color = OnMarigoldContainer)
                             }
                         }
                         IconButton(onClick = { if (!spinning) onDismiss() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close lucky wheel", tint = InkOnLight)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Sticker Album",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InkOnLight
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Soft decorative 4-col sticker preview tiles behind the centered Wheel Card
-                Row(
-                    modifier = Modifier.fillMaxWidth().alpha(0.92f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    GamificationCatalog.stickers.take(4).forEach { st ->
-                        val preview = if (LocalInspectionMode.current && st.drawableRes != null) painterResource(st.drawableRes) else null
-                        Surface(
-                            modifier = Modifier.weight(1f).aspectRatio(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            color = st.container
-                        ) {
-                            if (st.drawableRes != null) {
-                                AsyncImage(
-                                    model = st.drawableRes,
-                                    contentDescription = st.title,
-                                    placeholder = preview,
-                                    error = preview,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(12.dp))
-                                )
-                            } else {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(st.fallbackIcon, contentDescription = st.title, tint = st.accent, modifier = Modifier.size(32.dp))
-                                }
-                            }
+                            Icon(Icons.Rounded.Close, contentDescription = "Close lucky wheel", tint = onBg)
                         }
                     }
                 }
             }
 
-            // Centered Crisp White Lucky Wheel Card
+            // Centered Crisp Lucky Wheel Card
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .widthIn(max = 400.dp),
-                shape = RoundedCornerShape(30.dp),
-                color = Color.White,
-                shadowElevation = 14.dp,
-                border = BorderStroke(1.5.dp, GoldTrimSoft)
+                    .padding(horizontal = 18.dp)
+                    .widthIn(max = 410.dp),
+                shape = RoundedCornerShape(32.dp),
+                color = bgCard,
+                shadowElevation = 16.dp,
+                border = BorderStroke(2.dp, GoldTrim)
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Glossy 8-slice Wheel with gold rim & pearl dots
+                    // Eyebrow pill
+                    Surface(
+                        shape = CircleShape,
+                        color = if (freeSpinAvailable) EmeraldContainer else MarigoldContainer,
+                        border = BorderStroke(1.dp, if (freeSpinAvailable) EmeraldTertiary.copy(alpha = 0.4f) else GoldTrim)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (freeSpinAvailable) Icons.Rounded.AutoAwesome else Icons.Rounded.Casino,
+                                contentDescription = null,
+                                tint = if (freeSpinAvailable) EmeraldTertiary else MarigoldSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (freeSpinAvailable) "FREE DAILY SPIN READY" else "BONUS SPIN • 50 COINS",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
+                                color = if (freeSpinAvailable) OnEmeraldContainer else OnMarigoldContainer
+                            )
+                        }
+                    }
+
+                    // Glossy 8-slice Wheel with gold rim, pearl lights & painted slice labels
                     val hubPrimary = MaterialTheme.colorScheme.primary
                     val hubHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                     Box(
                         modifier = Modifier
-                            .size(268.dp)
+                            .size(286.dp)
                             .clickable(enabled = canSpin) { spin() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.size(256.dp)) {
+                        Canvas(modifier = Modifier.size(276.dp)) {
                             val d = size.minDimension
-                            val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
-                            val arcSize = Size(d, d)
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
                             val sweep = 360f / slices.size
-                            val rimWidth = 22f
+                            val rimWidth = 24f
 
-                            // Outer sculpted gold rim base
+                            // Outer drop aura & double gold rim
+                            drawCircle(color = MarigoldBright.copy(alpha = 0.22f), radius = d / 2f + 8f)
                             drawCircle(color = WheelRimGold, radius = d / 2f)
 
                             rotate(degrees = rotation.value) {
@@ -243,23 +275,39 @@ fun DailyLuckyWheelDialog(
                                 val innerSize = Size(innerD, innerD)
 
                                 slices.forEachIndexed { idx, slice ->
+                                    val startA = idx * sweep
                                     drawArc(
                                         color = slice.color,
-                                        startAngle = idx * sweep,
+                                        startAngle = startA,
                                         sweepAngle = sweep,
                                         useCenter = true,
                                         topLeft = innerTopLeft,
                                         size = innerSize
                                     )
                                     drawArc(
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        startAngle = idx * sweep,
+                                        color = Color.White.copy(alpha = 0.82f),
+                                        startAngle = startA,
                                         sweepAngle = sweep,
                                         useCenter = true,
                                         topLeft = innerTopLeft,
                                         size = innerSize,
-                                        style = Stroke(width = 3.5f)
+                                        style = Stroke(width = 3f)
                                     )
+
+                                    // Draw crisp radial prize label inside every slice
+                                    val midAngle = startA + sweep / 2f
+                                    val shortLabel = when {
+                                        slice.label.contains("JACKPOT", true) -> "JACKPOT"
+                                        slice.unlockSticker -> "STICKER"
+                                        slice.label.contains("XP", true) -> "+${slice.xp} XP"
+                                        else -> "+${slice.coins}c"
+                                    }
+                                    rotate(degrees = midAngle, pivot = Offset(cx, cy)) {
+                                        wheelLabelPaint.color = slice.textColor.toArgb()
+                                        val tx = cx + innerD * 0.31f
+                                        val ty = cy + (wheelLabelPaint.textSize * 0.34f)
+                                        drawContext.canvas.nativeCanvas.drawText(shortLabel, tx, ty, wheelLabelPaint)
+                                    }
                                 }
                             }
 
@@ -273,22 +321,21 @@ fun DailyLuckyWheelDialog(
                             val pearlR = d / 2f - rimWidth * 0.5f
                             for (i in 0 until pearlCount) {
                                 val ang = Math.toRadians((i * (360.0 / pearlCount)))
+                                val px = cx + (cos(ang) * pearlR).toFloat()
+                                val py = cy + (sin(ang) * pearlR).toFloat()
                                 drawCircle(
-                                    color = Color.White,
-                                    radius = 5.5f,
-                                    center = Offset(
-                                        size.width / 2f + (cos(ang) * pearlR).toFloat(),
-                                        size.height / 2f + (sin(ang) * pearlR).toFloat()
-                                    )
+                                    color = if (i % 2 == 0) Color.White else Color(0xFFFFF3C4),
+                                    radius = if (i % 2 == 0) 6f else 4.5f,
+                                    center = Offset(px, py)
                                 )
                             }
 
-                            // Glossy royal-blue center hub with gold collar
+                            // Glossy center hub with gold collar
                             drawCircle(color = WheelRimGold, radius = d * 0.165f)
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(hubHighlight, hubPrimary),
-                                    center = Offset(size.width / 2f - 8f, size.height / 2f - 8f),
+                                    center = Offset(cx - 8f, cy - 8f),
                                     radius = d * 0.18f
                                 ),
                                 radius = d * 0.14f
@@ -298,14 +345,14 @@ fun DailyLuckyWheelDialog(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                         // Red Top Pointer Arrow with white rivet dot
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .offset(y = (-6).dp)
-                                .size(34.dp),
+                                .size(36.dp),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -327,22 +374,25 @@ fun DailyLuckyWheelDialog(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            color = EmeraldContainer
+                            color = EmeraldContainer,
+                            border = BorderStroke(1.2.dp, EmeraldTertiary.copy(alpha = 0.45f))
                         ) {
                             Column(
                                 modifier = Modifier.padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Won: ${s.label} (+${s.coins} coins, +${s.xp} XP)!",
+                                    text = "Won ${s.label} • +${s.coins}c & +${s.xp} XP!",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = EmeraldTertiary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = OnEmeraldContainer,
                                     textAlign = TextAlign.Center
                                 )
                                 unlockedStickerName?.let { name ->
                                     Text(
                                         text = "NEW 3D STICKER: $name!",
                                         style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
                                         color = AccentViolet
                                     )
                                 }
@@ -350,7 +400,7 @@ fun DailyLuckyWheelDialog(
                         }
                     }
 
-                    // Bottom bar matching reference: label on left + fiery orange pill CTA on right
+                    // Bottom CTA bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -361,7 +411,7 @@ fun DailyLuckyWheelDialog(
                                 text = if (freeSpinAvailable) "1 FREE SPIN\nDAILY!" else "BONUS SPIN\n50 COINS",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = InkOnLight,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                                 lineHeight = 13.sp
                             )
@@ -463,8 +513,9 @@ fun StickerAlbumDialog(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.5.dp, item.accent.copy(alpha = 0.45f))
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, item.accent.copy(alpha = 0.45f)),
+                        shadowElevation = 3.dp
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -481,11 +532,11 @@ fun StickerAlbumDialog(
                                     showLabel = false
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkOnLight)
+                                    Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
                                         text = if (isOwned) item.subtitle else item.unlockHint,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = InkMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Surface(
                                         shape = CircleShape,
@@ -563,36 +614,89 @@ fun InteractiveQuestsCard(
 ) {
     val quests = GamificationCatalog.dailyQuests
     val completedCount = player.dailyQuestsClaimed.size
+    val allClaimed = completedCount >= quests.size
     val overallProgress = (completedCount.toFloat() / quests.size).coerceIn(0f, 1f)
+    val countdown = rememberMidnightCountdown()
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.5.dp, GoldTrim),
-        shadowElevation = 2.dp
+        border = BorderStroke(1.6.dp, if (allClaimed) EmeraldBright else GoldTrim),
+        shadowElevation = 3.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Daily Quests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    text = "$completedCount/${quests.size}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (allClaimed) EmeraldContainer else MarigoldContainer
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (allClaimed) Icons.Rounded.Verified else Icons.Rounded.AssignmentTurnedIn,
+                                contentDescription = "Daily Quests",
+                                tint = if (allClaimed) EmeraldTertiary else MarigoldSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = "Daily Quests",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Resets in $countdown",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = if (allClaimed) EmeraldContainer else MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "$completedCount/${quests.size}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (allClaimed) EmeraldTertiary else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
+
             LinearProgressIndicator(
-                progress = { overallProgress.coerceAtLeast(0.06f) },
+                progress = { overallProgress.coerceAtLeast(0.05f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = MaterialTheme.colorScheme.primary,
+                    .height(9.dp)
+                    .clip(CircleShape),
+                color = if (allClaimed) EmeraldTertiary else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 
@@ -603,77 +707,166 @@ fun InteractiveQuestsCard(
                     "quest_score_150" -> player.totalPoints
                     else -> 0
                 }
+                val clamped = currentValue.coerceAtMost(quest.target)
+                val qFraction = (clamped.toFloat() / quest.target.coerceAtLeast(1)).coerceIn(0f, 1f)
                 val ready = currentValue >= quest.target
                 val claimed = quest.id in player.dailyQuestsClaimed
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = when {
+                        claimed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        ready -> EmeraldContainer.copy(alpha = 0.52f)
+                        else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f)
+                    },
+                    border = BorderStroke(
+                        width = if (ready && !claimed) 1.4.dp else 1.dp,
+                        color = when {
+                            ready && !claimed -> EmeraldTertiary.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        }
+                    )
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    claimed -> MaterialTheme.colorScheme.primary
-                                    ready -> EmeraldTertiary
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (claimed || ready) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                        Surface(
+                            modifier = Modifier.size(38.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = when {
+                                claimed -> MaterialTheme.colorScheme.primary
+                                ready -> EmeraldTertiary
+                                else -> quest.accent.copy(alpha = 0.16f)
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (claimed || ready) Icons.Rounded.Check else quest.icon,
+                                    contentDescription = quest.title,
+                                    tint = if (claimed || ready) Color.White else quest.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = quest.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = quest.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                LinearProgressIndicator(
+                                    progress = { if (claimed) 1f else qFraction.coerceAtLeast(0.04f) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(5.dp)
+                                        .clip(CircleShape),
+                                    color = if (claimed || ready) EmeraldTertiary else quest.accent,
+                                    trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                )
+                                Text(
+                                    text = "$clamped/${quest.target}",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (ready && !claimed) {
+                            Button(
+                                onClick = { onClaimQuest(quest) },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("claim_${quest.id}"),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldTertiary,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Claim\n+${quest.rewardCoins}c", fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (claimed) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MarigoldContainer
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (claimed) Icons.Rounded.DoneAll else Icons.Rounded.MonetizationOn,
+                                            contentDescription = "Reward",
+                                            tint = if (claimed) MaterialTheme.colorScheme.primary else MarigoldSecondary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = if (claimed) "DONE" else "${quest.rewardCoins}",
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 10.sp,
+                                            color = if (claimed) MaterialTheme.colorScheme.primary else OnMarigoldContainer
+                                        )
+                                    }
+                                    if (!claimed) {
+                                        Text(
+                                            text = "+${quest.rewardXp} XP",
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = OnMarigoldContainer.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+            }
 
-                    Text(
-                        text = quest.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (ready && !claimed) FontWeight.Bold else FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (ready && !claimed) {
-                        Button(
-                            onClick = { onClaimQuest(quest) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("claim_${quest.id}"),
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text("Claim +${quest.rewardCoins}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "${quest.rewardCoins}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.MonetizationOn,
-                                contentDescription = "Coins",
-                                tint = MarigoldBright,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+            if (allClaimed) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = EmeraldContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Rounded.Celebration, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "All daily quests claimed! Fresh quests arrive tomorrow.",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = OnEmeraldContainer
+                        )
                     }
                 }
             }

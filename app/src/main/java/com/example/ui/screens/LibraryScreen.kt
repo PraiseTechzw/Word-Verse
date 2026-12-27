@@ -51,6 +51,7 @@ import com.example.data.local.LocalStageProgress
 import com.example.games.GameCatalog
 import com.example.games.GameCategory
 import com.example.games.GameDefinition
+import com.example.ui.components.GameThumbnailArt
 import com.example.ui.components.LocalAnimationsEnabled
 import com.example.ui.theme.*
 import com.example.util.SoundFeedback
@@ -602,8 +603,6 @@ private fun GameIconGridTile(
     animationsEnabled: Boolean,
     onClick: () -> Unit
 ) {
-    val stickerRes = category3DStickerRes(game.category)
-    val previewPainter = if (LocalInspectionMode.current) painterResource(stickerRes) else null
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -651,25 +650,22 @@ private fun GameIconGridTile(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(76.dp),
                 contentAlignment = Alignment.Center
             ) {
-                AsyncImage(
-                    model = stickerRes,
-                    contentDescription = "${game.title} 3D sticker",
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(18.dp))
+                GameThumbnailArt(
+                    game = game,
+                    size = 76.dp,
+                    cornerRadius = 20.dp,
+                    showMedallion = true
                 )
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(3.dp),
+                        .padding(4.dp),
                     shape = CircleShape,
-                    color = Color(0xCC111522)
+                    color = Color(0xCC0F172A),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.25f))
                 ) {
                     Text(
                         text = "#${game.number}",
@@ -684,8 +680,8 @@ private fun GameIconGridTile(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(3.dp)
-                            .size(19.dp)
+                            .padding(4.dp)
+                            .size(20.dp)
                             .clip(CircleShape)
                             .background(MarigoldBright),
                         contentAlignment = Alignment.Center
@@ -694,15 +690,15 @@ private fun GameIconGridTile(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "AI enhanced",
                             tint = InkOnLight,
-                            modifier = Modifier.size(11.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                 } else if (game.isTimed) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(3.dp)
-                            .size(19.dp)
+                            .padding(4.dp)
+                            .size(20.dp)
                             .clip(CircleShape)
                             .background(CoralError),
                         contentAlignment = Alignment.Center
@@ -711,25 +707,7 @@ private fun GameIconGridTile(
                             imageVector = Icons.Rounded.Timer,
                             contentDescription = "Timed mode",
                             tint = Color.White,
-                            modifier = Modifier.size(11.dp)
-                        )
-                    }
-                }
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(23.dp),
-                    shape = CircleShape,
-                    color = Color.White,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.2.dp, game.category.accent.copy(alpha = 0.55f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = game.icon,
-                            contentDescription = null,
-                            tint = game.category.accent,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                 }
