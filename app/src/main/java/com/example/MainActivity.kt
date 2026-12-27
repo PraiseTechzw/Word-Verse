@@ -43,7 +43,9 @@ import com.example.ui.components.DailyLuckyWheelDialog
 import com.example.ui.components.LevelUpCelebrationDialog
 import com.example.ui.components.LocalAnimationsEnabled
 import com.example.ui.components.LocalHelpfulHintsEnabled
+import com.example.ui.components.OnboardingTourDialog
 import com.example.ui.components.StickerAlbumDialog
+import com.example.ui.components.UpdatesHubDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.WordVerseTheme
 import com.google.firebase.Firebase
@@ -163,11 +165,13 @@ private fun WordVerseMainShell(
     var selectedCategory by remember { mutableStateOf<GameCategory?>(null) }
     var stagePickerGame by remember { mutableStateOf<GameDefinition?>(null) }
     var activeGameSession by remember { mutableStateOf<Pair<GameDefinition, Int>?>(null) }
+    var activeIsDailyChallenge by remember { mutableStateOf(false) }
     var showSpinWheel by remember { mutableStateOf(false) }
     var showStickerAlbum by remember { mutableStateOf(false) }
     var showTrophyHall by remember { mutableStateOf(false) }
     var showCoinShop by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showUpdatesHub by remember { mutableStateOf(false) }
     var homeConfettiKey by remember { mutableStateOf<Int?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -182,7 +186,11 @@ private fun WordVerseMainShell(
         LocalAnimationsEnabled provides extraSettings.animationsEnabled,
         LocalHelpfulHintsEnabled provides extraSettings.helpfulHintsEnabled
     ) {
-        WordVerseTheme(darkTheme = player.darkMode) {
+        WordVerseTheme(
+            darkTheme = player.darkMode,
+            themeId = extraSettings.activeThemeId,
+            tileSkinId = extraSettings.activeTileSkinId
+        ) {
             val currentSession = activeGameSession
             if (currentSession != null) {
                 val (currentGame, startStage) = currentSession
@@ -198,10 +206,25 @@ private fun WordVerseMainShell(
                     onSpendForHint = { viewModel.spendForHint() },
                     onSpendForTimeBoost = { viewModel.spendForTimeBoost() },
                     onRecordResult = { g, d, s, w, dur, stage, stars ->
-                        viewModel.recordGameFinished(g, d, s, w, dur, stage, stars)
+                        viewModel.recordGameFinished(
+                            game = g,
+                            difficulty = d,
+                            rawScore = s,
+                            won = w,
+                            durationSeconds = dur,
+                            stageNumber = stage,
+                            starsEarned = stars,
+                            isDailyChallenge = activeIsDailyChallenge
+                        )
                     },
-                    onBack = { activeGameSession = null },
-                    onOpenNextGame = { nextGame -> activeGameSession = nextGame to 1 }
+                    onBack = {
+                        activeGameSession = null
+                        activeIsDailyChallenge = false
+                    },
+                    onOpenNextGame = { nextGame ->
+                        activeIsDailyChallenge = false
+                        activeGameSession = nextGame to 1
+                    }
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -273,7 +296,10 @@ private fun WordVerseMainShell(
                                     when (tab) {
                                         AppTab.HOME -> HomeScreen(
                                             player = player,
+                                            extraSettings = extraSettings,
                                             inventory = inventory,
+                                            updateState = updateState,
+                                            dailyChallengeCompleted = viewModel.isDailyChallengeCompletedToday(extraSettings),
                                             progressMap = progressMap,
                                             stageProgressMap = stageProgressMap,
                                             dailyClaimed = viewModel.isDailyClaimedToday(player),
@@ -291,6 +317,12 @@ private fun WordVerseMainShell(
                                             onOpenStickerAlbum = { showStickerAlbum = true },
                                             onOpenTrophyHall = { showTrophyHall = true },
                                             onOpenCoinShop = { showCoinShop = true },
+                                            onOpenUpdates = { showUpdatesHub = true },
+                                            onLaunchDailyChallenge = { game, diff ->
+                                                viewModel.setDifficulty(diff)
+                                                activeIsDailyChallenge = true
+                                                activeGameSession = game to 1
+                                            },
                                             onSelectDifficulty = { viewModel.setDifficulty(it) },
                                             onLaunchGame = { stagePickerGame = it },
                                             onOpenCategory = { cat ->
@@ -383,6 +415,7 @@ private fun WordVerseMainShell(
                     CoinShopDialog(
                         coins = player.coins,
                         inventory = inventory,
+                        extraSettings = extraSettings,
                         unlockedStickers = player.unlockedStickers,
                         freeSpinAvailable = viewModel.isFreeSpinAvailable(player),
                         onBuyBundle = { bundle ->
@@ -392,6 +425,9 @@ private fun WordVerseMainShell(
                             viewModel.buySticker(sticker, cost)
                             homeConfettiKey = (homeConfettiKey ?: 0) + 1
                         },
+                        onBuyOrEquipTheme = { theme -> viewModel.buyOrEquipTheme(theme) },
+                        onBuyOrEquipTileSkin = { skin -> viewModel.buyOrEquipTileSkin(skin) },
+                        onBuyOrEquipAvatar = { avatar -> viewModel.buyOrEquipAvatar(avatar) },
                         onOpenLuckyWheel = { showSpinWheel = true },
                         onDismiss = { showCoinShop = false }
                     )
@@ -430,12 +466,31 @@ private fun WordVerseMainShell(
                         onSubmitRating = { viewModel.saveUserRating(it) },
                         onSelectDifficulty = { viewModel.setDifficulty(it) },
                         onOpenCoinShop = { showCoinShop = true },
+                        onReplayTour = { viewModel.reopenOnboardingTour() },
                         onExportProgress = { viewModel.exportProgressSummary() },
                         onResetAllProgress = { viewModel.resetAllProgress() },
                         onSyncNow = { viewModel.syncCloudNow() },
                         onClearMatchHistory = { viewModel.clearMatchHistory() },
                         onAuthChanged = onAuthChanged,
                         onDismiss = { showSettings = false }
+                    )
+                }
+
+                if (showUpdatesHub) {
+                    UpdatesHubDialog(
+                        extraSettings = extraSettings,
+                        updateState = updateState,
+                        onToggleAutoCheck = { viewModel.setAutoCheckUpdates(it) },
+                        onSelectChannel = { viewModel.setUpdateChannel(it) },
+                        onSaveRepoSlug = { viewModel.saveUpdateRepoSlug(it) },
+                        onCheckNow = { viewModel.checkForUpdatesNow(silent = false) },
+                        onDismiss = { showUpdatesHub = false }
+                    )
+                }
+
+                if (!extraSettings.onboardingCompleted) {
+                    OnboardingTourDialog(
+                        onFinish = { viewModel.completeOnboarding() }
                     )
                 }
 

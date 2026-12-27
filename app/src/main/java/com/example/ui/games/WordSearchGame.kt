@@ -302,7 +302,7 @@ fun WordSearchGameScreen(
         val revWord = selWord.reversed()
         val matchedWord = targetWords.firstOrNull { (it == selWord || it == revWord) && it !in foundWordSet }
         if (matchedWord != null) {
-            SoundFeedback.correct(view)
+            SoundFeedback.correct(view, combo = foundTracks.size)
             val trackColor = HighlighterPalette[foundTracks.size % HighlighterPalette.size]
             val pts = 30 + matchedWord.length * 8 + when (difficulty) {
                 Difficulty.BEGINNER -> 0

@@ -51,12 +51,23 @@ import com.example.ui.components.InteractiveQuestsCard
 import com.example.ui.components.XpLevelBar
 import com.example.ui.components.rememberPulseScale
 import com.example.ui.theme.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.data.ExtraSettingsState
+import com.example.games.CosmeticsCatalog
+import com.example.util.UpdateCheckResult
 import java.util.Calendar
 
 @Composable
 fun HomeScreen(
     player: PlayerProfileState,
+    extraSettings: ExtraSettingsState = ExtraSettingsState(),
     inventory: PlayerInventoryState = PlayerInventoryState(),
+    updateState: UpdateCheckResult = UpdateCheckResult.Idle,
+    dailyChallengeCompleted: Boolean = false,
     progressMap: Map<Int, LocalGameProgress>,
     stageProgressMap: Map<Pair<Int, Int>, LocalStageProgress>,
     dailyClaimed: Boolean,
@@ -68,10 +79,30 @@ fun HomeScreen(
     onOpenStickerAlbum: () -> Unit,
     onOpenTrophyHall: () -> Unit,
     onOpenCoinShop: () -> Unit = {},
+    onOpenUpdates: () -> Unit = {},
+    onLaunchDailyChallenge: (GameDefinition, Difficulty) -> Unit = { g, _ -> },
     onSelectDifficulty: (Difficulty) -> Unit,
     onLaunchGame: (GameDefinition) -> Unit,
     onOpenCategory: (GameCategory) -> Unit
 ) {
+    var dismissUpdateBanner by remember { mutableStateOf(false) }
+    val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val featuredChallengeGame = remember(dayOfYear) {
+        GameCatalog.dailyGame(dayOfYear + 13)
+    }
+    val featuredChallengeDiff = remember(dayOfYear) {
+        when (dayOfYear % 3) {
+            0 -> Difficulty.BEGINNER
+            1 -> Difficulty.INTERMEDIATE
+            else -> Difficulty.EXPERT
+        }
+    }
+    val equippedAvatar = remember(extraSettings.activeAvatarId) {
+        CosmeticsCatalog.avatarById(extraSettings.activeAvatarId)
+    }
+    val avatarPreview = if (LocalInspectionMode.current && equippedAvatar.drawableRes != null) {
+        painterResource(equippedAvatar.drawableRes)
+    } else null
     val dailyGame = GameCatalog.dailyGame(Calendar.getInstance().get(Calendar.DAY_OF_YEAR))
     val aiMaster = GameCatalog.byNumber(61)
     val wordStory = GameCatalog.byNumber(41)
@@ -97,14 +128,39 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = "Hi, ${player.displayName.substringBefore(" ")}!",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(top = 4.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f).padding(top = 2.dp)
+                ) {
+                    if (equippedAvatar.drawableRes != null) {
+                        Surface(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .clickable { onOpenCoinShop() },
+                            shape = CircleShape,
+                            border = BorderStroke(2.dp, equippedAvatar.ringColor)
+                        ) {
+                            AsyncImage(
+                                model = equippedAvatar.drawableRes,
+                                contentDescription = equippedAvatar.name,
+                                placeholder = avatarPreview,
+                                error = avatarPreview,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Hi, ${player.displayName.substringBefore(" ")}!",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopMetricPill(
                         icon = Icons.Rounded.LocalFireDepartment,
@@ -122,6 +178,61 @@ fun HomeScreen(
                         onClick = onOpenCoinShop,
                         testTag = "home_coins_shop_pill"
                     )
+                }
+            }
+        }
+
+        // 1b. Subtle Update Available Banner (dismissible, opens Updates Hub)
+        if (updateState is UpdateCheckResult.UpdateAvailable && !dismissUpdateBanner) {
+            item {
+                AnimatedVisibility(visible = true) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onOpenUpdates() }
+                            .testTag("home_update_banner"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Update available",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "WordVerse ${updateState.latestVersion} is ready",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Tap to view release notes & download",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    maxLines = 1
+                                )
+                            }
+                            IconButton(onClick = { dismissUpdateBanner = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss update banner",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -292,6 +403,116 @@ fun HomeScreen(
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // 3c. Daily Featured Challenge Card (+75 Bonus Coins & +50 XP)
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable {
+                        onLaunchDailyChallenge(featuredChallengeGame, featuredChallengeDiff)
+                    }
+                    .testTag("home_daily_challenge_card"),
+                shape = RoundedCornerShape(22.dp),
+                color = if (dailyChallengeCompleted) EmeraldTertiary else AccentViolet,
+                border = BorderStroke(1.8.dp, GoldTrim),
+                shadowElevation = 3.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                if (dailyChallengeCompleted) {
+                                    listOf(EmeraldTertiary, EmeraldBright)
+                                } else {
+                                    listOf(LevelUpPurpleEnd, LevelUpPurpleStart)
+                                }
+                            )
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White.copy(alpha = 0.2f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (dailyChallengeCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.Bolt,
+                                    contentDescription = "Daily Featured Challenge",
+                                    tint = MarigoldBright,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "DAILY CHALLENGE",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.9.sp,
+                                    color = MarigoldBright
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = if (dailyChallengeCompleted) "CLEARED" else "+75c • +50 XP",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = featuredChallengeGame.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (dailyChallengeCompleted) {
+                                    "Bonus claimed today! Play again for practice."
+                                } else {
+                                    "${featuredChallengeDiff.label} • Win today for bonus loot"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White
+                        ) {
+                            Text(
+                                text = if (dailyChallengeCompleted) "PLAY" else "GO",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InkOnLight,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             }

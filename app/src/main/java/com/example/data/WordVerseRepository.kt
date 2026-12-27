@@ -224,6 +224,56 @@ class WordVerseRepository(
         return true
     }
 
+    suspend fun purchaseTheme(theme: com.example.games.AppThemeOption): Boolean {
+        val prefs = appPreferences ?: return false
+        if (theme.id in prefs.state.value.unlockedThemes) {
+            prefs.selectTheme(theme.id)
+            return true
+        }
+        if (theme.costCoins > 0 && !spendCoins(theme.costCoins)) return false
+        prefs.unlockAndSelectTheme(theme.id)
+        return true
+    }
+
+    suspend fun purchaseTileSkin(skin: com.example.games.TileSkinOption): Boolean {
+        val prefs = appPreferences ?: return false
+        if (skin.id in prefs.state.value.unlockedTileSkins) {
+            prefs.selectTileSkin(skin.id)
+            return true
+        }
+        if (skin.costCoins > 0 && !spendCoins(skin.costCoins)) return false
+        prefs.unlockAndSelectTileSkin(skin.id)
+        return true
+    }
+
+    suspend fun purchaseAvatar(avatar: com.example.games.AvatarOption): Boolean {
+        val prefs = appPreferences ?: return false
+        if (avatar.id in prefs.state.value.unlockedAvatars) {
+            prefs.selectAvatar(avatar.id)
+            return true
+        }
+        if (avatar.costCoins > 0 && !spendCoins(avatar.costCoins)) return false
+        prefs.unlockAndSelectAvatar(avatar.id)
+        return true
+    }
+
+    suspend fun claimDailyChallengeBonus(): Boolean {
+        val prefs = appPreferences ?: return false
+        val today = todayIso()
+        if (prefs.state.value.dailyChallengeCompletedDate == today) return false
+        val current = dao.getPlayerStats() ?: LocalPlayerStats()
+        dao.upsertPlayerStats(
+            current.copy(
+                coins = current.coins + 75,
+                xp = current.xp + 50,
+                totalPoints = current.totalPoints + 120
+            )
+        )
+        prefs.markDailyChallengeCompleted(today)
+        syncProfileToCloud()
+        return true
+    }
+
     suspend fun consumeHintTokenOrCoins(): SpendFeedback {
         val prefs = appPreferences
         if (prefs != null && prefs.consumeHintToken()) {

@@ -15,11 +15,14 @@ import com.example.data.local.LocalMatchHistory
 import com.example.data.local.LocalStageProgress
 import com.example.firebase.CloudLeaderboardEntry
 import com.example.firebase.WordAiRepository
+import com.example.games.AppThemeOption
+import com.example.games.AvatarOption
 import com.example.games.DailyQuestDef
 import com.example.games.Difficulty
 import com.example.games.GameDefinition
 import com.example.games.ShopBundle
 import com.example.games.StickerItem
+import com.example.games.TileSkinOption
 import com.example.games.WheelSlice
 import com.example.util.AppUpdateHelper
 import com.example.util.SoundFeedback
@@ -147,9 +150,21 @@ class WordVerseViewModel(
         }
     }
 
+    fun isDailyChallengeCompletedToday(settings: ExtraSettingsState): Boolean =
+        settings.dailyChallengeCompletedDate == repository.todayIso()
+
+    fun completeOnboarding() {
+        appPreferences?.setOnboardingCompleted(true)
+    }
+
+    fun reopenOnboardingTour() {
+        appPreferences?.setOnboardingCompleted(false)
+    }
+
     fun buyShopBundle(bundle: ShopBundle) {
         viewModelScope.launch {
             val ok = repository.purchaseBundle(bundle)
+            if (ok) SoundFeedback.purchase() else SoundFeedback.wrong()
             _toastMessage.value = if (ok) {
                 "Added ${bundle.title} to your backpack!"
             } else {
@@ -161,10 +176,50 @@ class WordVerseViewModel(
     fun buySticker(sticker: StickerItem, costCoins: Int) {
         viewModelScope.launch {
             val ok = repository.purchaseSticker(sticker, costCoins)
+            if (ok) SoundFeedback.purchase() else SoundFeedback.wrong()
             _toastMessage.value = if (ok) {
                 "Unlocked 3D Sticker: ${sticker.title}!"
             } else {
                 "Not enough coins for ${sticker.title}."
+            }
+        }
+    }
+
+    fun buyOrEquipTheme(theme: AppThemeOption) {
+        viewModelScope.launch {
+            val alreadyOwned = theme.id in extraSettings.value.unlockedThemes
+            val ok = repository.purchaseTheme(theme)
+            if (ok) SoundFeedback.purchase() else SoundFeedback.wrong()
+            _toastMessage.value = when {
+                !ok -> "Need ${theme.costCoins} coins for ${theme.name}."
+                alreadyOwned -> "Applied theme: ${theme.name}!"
+                else -> "Unlocked & applied ${theme.name} theme!"
+            }
+        }
+    }
+
+    fun buyOrEquipTileSkin(skin: TileSkinOption) {
+        viewModelScope.launch {
+            val alreadyOwned = skin.id in extraSettings.value.unlockedTileSkins
+            val ok = repository.purchaseTileSkin(skin)
+            if (ok) SoundFeedback.purchase() else SoundFeedback.wrong()
+            _toastMessage.value = when {
+                !ok -> "Need ${skin.costCoins} coins for ${skin.name}."
+                alreadyOwned -> "Equipped tile skin: ${skin.name}!"
+                else -> "Unlocked & equipped ${skin.name}!"
+            }
+        }
+    }
+
+    fun buyOrEquipAvatar(avatar: AvatarOption) {
+        viewModelScope.launch {
+            val alreadyOwned = avatar.id in extraSettings.value.unlockedAvatars
+            val ok = repository.purchaseAvatar(avatar)
+            if (ok) SoundFeedback.purchase() else SoundFeedback.wrong()
+            _toastMessage.value = when {
+                !ok -> "Need ${avatar.costCoins} coins for ${avatar.name}."
+                alreadyOwned -> "Avatar updated: ${avatar.name}!"
+                else -> "Unlocked ${avatar.name} avatar!"
             }
         }
     }
@@ -308,9 +363,10 @@ class WordVerseViewModel(
         won: Boolean,
         durationSeconds: Int,
         stageNumber: Int = 1,
-        starsEarned: Int = if (won) 2 else 0
+        starsEarned: Int = if (won) 2 else 0,
+        isDailyChallenge: Boolean = false
     ): GameFinishSummary {
-        return repository.recordGameResult(
+        val summary = repository.recordGameResult(
             game = game,
             difficulty = difficulty,
             rawScore = rawScore,
@@ -319,6 +375,14 @@ class WordVerseViewModel(
             stageNumber = stageNumber,
             starsEarned = starsEarned
         )
+        if (won && isDailyChallenge) {
+            val claimedBonus = repository.claimDailyChallengeBonus()
+            if (claimedBonus) {
+                SoundFeedback.coin()
+                _toastMessage.value = "Daily Challenge cleared! Bonus +75 coins & +50 XP!"
+            }
+        }
+        return summary
     }
 
     fun clearToast() {

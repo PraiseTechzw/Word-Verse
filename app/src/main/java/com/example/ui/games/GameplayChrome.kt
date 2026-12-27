@@ -21,8 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldTertiary
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalTileSkin
 import com.example.ui.theme.MarigoldBright
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -265,10 +268,20 @@ fun TactileKeySurface(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val skin = LocalTileSkin.current
+    val isNeutralTile = skin.id != "classic" &&
+        containerColor.luminance() > 0.72f &&
+        lipColor.luminance() > 0.45f
+    val resolvedFace = if (isNeutralTile && !skin.darkFace) skin.faceTint else containerColor
+    val resolvedLip = if (isNeutralTile && !skin.darkFace) skin.lipTint else lipColor
+    val resolvedBorder = if (isNeutralTile) {
+        BorderStroke(1.2.dp, skin.borderColor)
+    } else border
+
     Box(
         modifier = modifier
             .clip(shape)
-            .background(lipColor)
+            .background(resolvedLip)
             .padding(bottom = 2.5.dp)
     ) {
         Surface(
@@ -277,10 +290,24 @@ fun TactileKeySurface(
                 .clip(shape)
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
             shape = shape,
-            color = containerColor,
-            border = border
+            color = resolvedFace,
+            border = resolvedBorder
         ) {
-            Box(contentAlignment = Alignment.Center, content = content)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (isNeutralTile && skin.shimmer) {
+                    Modifier.background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.14f)
+                            )
+                        )
+                    )
+                } else Modifier,
+                content = content
+            )
         }
     }
 }

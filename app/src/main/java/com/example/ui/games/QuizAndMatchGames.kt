@@ -114,7 +114,7 @@ fun QuizChoiceGameScreen(
         if (pickedOption != null) return
         pickedOption = chosen
         if (chosen == answer) {
-            SoundFeedback.correct(view)
+            SoundFeedback.correct(view, combo = streak)
             streak += 1
             correctCount += 1
             val pts = 45 + (streak - 1).coerceAtLeast(0) * 10

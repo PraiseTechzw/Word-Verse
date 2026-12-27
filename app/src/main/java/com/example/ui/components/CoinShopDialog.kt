@@ -33,29 +33,47 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.example.data.ExtraSettingsState
 import com.example.data.PlayerInventoryState
+import com.example.games.AppThemeOption
+import com.example.games.AvatarOption
 import com.example.games.CoinShopCatalog
+import com.example.games.CosmeticsCatalog
 import com.example.games.GamificationCatalog
 import com.example.games.ShopBundle
 import com.example.games.ShopItemKind
 import com.example.games.StickerItem
+import com.example.games.TileSkinOption
 import com.example.ui.theme.*
 import com.example.util.SoundFeedback
+
+private enum class ShopTab(val label: String) {
+    BOOSTERS("Boosters"),
+    THEMES("Themes"),
+    SKINS("Tile Skins"),
+    AVATARS("Avatars"),
+    STICKERS("Stickers")
+}
 
 @Composable
 fun CoinShopDialog(
     coins: Int,
     inventory: PlayerInventoryState,
+    extraSettings: ExtraSettingsState = ExtraSettingsState(),
     unlockedStickers: Set<String>,
     freeSpinAvailable: Boolean,
     onBuyBundle: (ShopBundle) -> Unit,
     onBuySticker: (StickerItem, Int) -> Unit,
+    onBuyOrEquipTheme: (AppThemeOption) -> Unit = {},
+    onBuyOrEquipTileSkin: (TileSkinOption) -> Unit = {},
+    onBuyOrEquipAvatar: (AvatarOption) -> Unit = {},
     onOpenLuckyWheel: () -> Unit,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
     val view = LocalView.current
     var shopBanner by remember { mutableStateOf<String?>(null) }
+    var activeShopTab by remember { mutableStateOf(ShopTab.BOOSTERS) }
 
     val lockedStickers = remember(unlockedStickers) {
         GamificationCatalog.stickers.filter { it.id !in unlockedStickers }
@@ -174,12 +192,42 @@ fun CoinShopDialog(
                     }
                 }
 
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(ShopTab.entries) { tab ->
+                        val selected = tab == activeShopTab
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                SoundFeedback.tap(view)
+                                activeShopTab = tab
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("shop_tab_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // Inventory Strip showing current owned boosters
+                    if (activeShopTab == ShopTab.BOOSTERS) {
                     item {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -442,9 +490,82 @@ fun CoinShopDialog(
                             }
                         }
                     }
+                    }
+
+                    if (activeShopTab == ShopTab.THEMES) {
+                        item {
+                            Text(
+                                text = "App Color Themes",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        items(CosmeticsCatalog.themes, key = { it.id }) { theme ->
+                            val owned = theme.id in extraSettings.unlockedThemes
+                            val active = theme.id == extraSettings.activeThemeId
+                            ThemeShopCard(
+                                theme = theme,
+                                owned = owned,
+                                active = active,
+                                coins = coins,
+                                onAction = {
+                                    onBuyOrEquipTheme(theme)
+                                    shopBanner = if (owned) "Applied ${theme.name}!" else "Unlocked ${theme.name}!"
+                                }
+                            )
+                        }
+                    }
+
+                    if (activeShopTab == ShopTab.SKINS) {
+                        item {
+                            Text(
+                                text = "Animated Tile Skins",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        items(CosmeticsCatalog.tileSkins, key = { it.id }) { skin ->
+                            val owned = skin.id in extraSettings.unlockedTileSkins
+                            val active = skin.id == extraSettings.activeTileSkinId
+                            TileSkinShopCard(
+                                skin = skin,
+                                owned = owned,
+                                active = active,
+                                coins = coins,
+                                onAction = {
+                                    onBuyOrEquipTileSkin(skin)
+                                    shopBanner = if (owned) "Equipped ${skin.name}!" else "Unlocked ${skin.name}!"
+                                }
+                            )
+                        }
+                    }
+
+                    if (activeShopTab == ShopTab.AVATARS) {
+                        item {
+                            Text(
+                                text = "Player Avatars",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        items(CosmeticsCatalog.avatars, key = { it.id }) { avatar ->
+                            val owned = avatar.id in extraSettings.unlockedAvatars
+                            val active = avatar.id == extraSettings.activeAvatarId
+                            AvatarShopCard(
+                                avatar = avatar,
+                                owned = owned,
+                                active = active,
+                                coins = coins,
+                                onAction = {
+                                    onBuyOrEquipAvatar(avatar)
+                                    shopBanner = if (owned) "Using ${avatar.name}!" else "Unlocked ${avatar.name}!"
+                                }
+                            )
+                        }
+                    }
 
                     // Buy Locked 3D Stickers Directly
-                    if (lockedStickers.isNotEmpty()) {
+                    if (activeShopTab == ShopTab.STICKERS && lockedStickers.isNotEmpty()) {
                         item {
                             Text(
                                 text = "Unlock 3D Stickers",

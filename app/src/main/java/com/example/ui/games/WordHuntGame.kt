@@ -226,7 +226,7 @@ fun WordHuntWheelScreen(
                     Difficulty.INTERMEDIATE -> 15
                     Difficulty.EXPERT -> 30
                 }
-                SoundFeedback.correct(view)
+                SoundFeedback.correct(view, combo = foundTargets.size + foundBonus.size)
                 foundTargets = foundTargets + w
                 score += pts
                 onScoreDelta(pts)
@@ -250,7 +250,7 @@ fun WordHuntWheelScreen(
             }
             w in level.bonusWords || (w in WordSearchAndHuntBank.masterDictionary && WordSearchAndHuntBank.canBuildFromLetters(w, level.letters)) -> {
                 val pts = 15 + (w.length - 3).coerceAtLeast(0) * 5
-                SoundFeedback.correct(view)
+                SoundFeedback.correct(view, combo = foundTargets.size + foundBonus.size)
                 foundBonus = listOf(w) + foundBonus
                 score += pts
                 onScoreDelta(pts)

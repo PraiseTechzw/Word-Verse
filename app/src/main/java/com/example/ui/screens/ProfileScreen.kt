@@ -84,13 +84,16 @@ import com.example.data.local.LocalStageProgress
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutFromGoogle
 import com.example.games.AchievementBadge
+import com.example.games.CosmeticsCatalog
 import com.example.games.GameCatalog
 import com.example.games.GamificationCatalog
 import com.example.ui.components.AchievementDetailDialog
 import com.example.ui.components.AchievementsHeroBanner
 import com.example.ui.components.AnimatedAchievementTileCard
 import com.example.ui.components.BadgeProgressState
+import com.example.ui.components.CategoryMasteryCard
 import com.example.ui.components.DeveloperContactCard
+import com.example.ui.components.StreakActivityCalendarCard
 import com.example.ui.components.XpLevelBar
 import com.example.ui.components.computeBadgeProgress
 import com.example.ui.theme.AccentViolet
@@ -233,21 +236,50 @@ fun ProfileScreen(
                             .padding(horizontal = 20.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        val equippedAvatar = remember(extraSettings.activeAvatarId) {
+                            CosmeticsCatalog.avatarById(extraSettings.activeAvatarId)
+                        }
+                        val avatarPreview = if (LocalInspectionMode.current && equippedAvatar.drawableRes != null) {
+                            painterResource(equippedAvatar.drawableRes)
+                        } else null
                         Box(contentAlignment = Alignment.Center) {
                             Surface(
-                                modifier = Modifier.size(84.dp),
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenCoinShop() },
                                 shape = CircleShape,
                                 color = CobaltPrimary,
-                                border = BorderStroke(3.dp, Color.White),
+                                border = BorderStroke(3.dp, equippedAvatar.ringColor),
                                 shadowElevation = 6.dp
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = player.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "W",
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(equippedAvatar.bgStart, equippedAvatar.bgEnd)
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (equippedAvatar.drawableRes != null) {
+                                        AsyncImage(
+                                            model = equippedAvatar.drawableRes,
+                                            contentDescription = equippedAvatar.name,
+                                            placeholder = avatarPreview,
+                                            error = avatarPreview,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = player.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "W",
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White
+                                        )
+                                    }
                                 }
                             }
                             Surface(
@@ -459,6 +491,24 @@ fun ProfileScreen(
                     )
                 }
             }
+        }
+
+        // 3b. Category Mastery Bars across all 8 collections
+        item {
+            CategoryMasteryCard(
+                progressMap = progressMap,
+                stageProgressMap = stageProgressMap,
+                darkMode = player.darkMode
+            )
+        }
+
+        // 3c. 28-Day Streak & Play Activity Heatmap Calendar
+        item {
+            StreakActivityCalendarCard(
+                player = player,
+                recentMatches = recentMatches,
+                darkMode = player.darkMode
+            )
         }
 
         // 4. XP Level Bar + 3D Sticker & Trophy Duo

@@ -6,7 +6,10 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
+import com.example.games.CosmeticsCatalog
 
 private val LightColorScheme = lightColorScheme(
     primary = CobaltPrimary,
@@ -72,6 +75,8 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = DarkOutlineVariant,
 )
 
+val LocalTileSkin = staticCompositionLocalOf { CosmeticsCatalog.tileSkinById(CosmeticsCatalog.DEFAULT_TILE_SKIN_ID) }
+
 val WordVerseShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
@@ -82,13 +87,53 @@ val WordVerseShapes = Shapes(
 @Composable
 fun WordVerseTheme(
     darkTheme: Boolean = false,
+    themeId: String = CosmeticsCatalog.DEFAULT_THEME_ID,
+    tileSkinId: String = CosmeticsCatalog.DEFAULT_TILE_SKIN_ID,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = WordVerseTypography,
-        shapes = WordVerseShapes,
-        content = content
-    )
+    val activeTheme = CosmeticsCatalog.themeById(themeId)
+    val colorScheme = if (darkTheme) {
+        if (activeTheme.id == CosmeticsCatalog.DEFAULT_THEME_ID) {
+            DarkColorScheme
+        } else {
+            DarkColorScheme.copy(
+                primary = activeTheme.primaryDarkMode,
+                primaryContainer = activeTheme.primaryLight.copy(alpha = 0.38f),
+                onPrimaryContainer = activeTheme.containerLight,
+                background = activeTheme.backgroundDark,
+                surface = activeTheme.surfaceDark,
+                surfaceContainerLow = activeTheme.surfaceDark,
+                surfaceContainer = activeTheme.surfaceDark.copy(alpha = 0.94f),
+                surfaceContainerLowest = activeTheme.backgroundDark
+            )
+        }
+    } else {
+        if (activeTheme.id == CosmeticsCatalog.DEFAULT_THEME_ID) {
+            LightColorScheme
+        } else {
+            LightColorScheme.copy(
+                primary = activeTheme.primaryLight,
+                primaryContainer = activeTheme.containerLight,
+                onPrimaryContainer = activeTheme.onContainerLight,
+                secondary = activeTheme.secondaryLight,
+                secondaryContainer = activeTheme.secondaryContainerLight,
+                tertiary = activeTheme.tertiaryLight,
+                background = activeTheme.backgroundLight,
+                surface = activeTheme.surfaceLight,
+                surfaceVariant = activeTheme.surfaceVariantLight,
+                surfaceContainerLowest = activeTheme.surfaceLight,
+                surfaceContainerLow = activeTheme.backgroundLight,
+                surfaceContainer = activeTheme.surfaceVariantLight.copy(alpha = 0.65f)
+            )
+        }
+    }
+    val activeTileSkin = CosmeticsCatalog.tileSkinById(tileSkinId)
+    CompositionLocalProvider(LocalTileSkin provides activeTileSkin) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = WordVerseTypography,
+            shapes = WordVerseShapes,
+            content = content
+        )
+    }
 }

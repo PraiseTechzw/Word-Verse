@@ -17,7 +17,15 @@ data class ExtraSettingsState(
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val updateRepoSlug: String = "",
     val lastUpdateCheckMs: Long = 0L,
-    val userRatingStars: Int = 0
+    val userRatingStars: Int = 0,
+    val activeThemeId: String = "classic",
+    val unlockedThemes: Set<String> = setOf("classic"),
+    val activeTileSkinId: String = "classic",
+    val unlockedTileSkins: Set<String> = setOf("classic"),
+    val activeAvatarId: String = "initial",
+    val unlockedAvatars: Set<String> = setOf("initial"),
+    val dailyChallengeCompletedDate: String = "",
+    val onboardingCompleted: Boolean = false
 )
 
 data class PlayerInventoryState(
@@ -52,8 +60,22 @@ class AppPreferences(context: Context) {
         } ?: UpdateChannel.STABLE,
         updateRepoSlug = prefs.getString(KEY_UPDATE_REPO_SLUG, "") ?: "",
         lastUpdateCheckMs = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L),
-        userRatingStars = prefs.getInt(KEY_USER_RATING, 0).coerceIn(0, 5)
+        userRatingStars = prefs.getInt(KEY_USER_RATING, 0).coerceIn(0, 5),
+        activeThemeId = prefs.getString(KEY_ACTIVE_THEME, "classic") ?: "classic",
+        unlockedThemes = parseCsvSet(prefs.getString(KEY_UNLOCKED_THEMES, "classic"), "classic"),
+        activeTileSkinId = prefs.getString(KEY_ACTIVE_TILE_SKIN, "classic") ?: "classic",
+        unlockedTileSkins = parseCsvSet(prefs.getString(KEY_UNLOCKED_TILE_SKINS, "classic"), "classic"),
+        activeAvatarId = prefs.getString(KEY_ACTIVE_AVATAR, "initial") ?: "initial",
+        unlockedAvatars = parseCsvSet(prefs.getString(KEY_UNLOCKED_AVATARS, "initial"), "initial"),
+        dailyChallengeCompletedDate = prefs.getString(KEY_DAILY_CHALLENGE_DATE, "") ?: "",
+        onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
     )
+
+    private fun parseCsvSet(raw: String?, fallback: String): Set<String> {
+        val parsed = raw.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+        parsed.add(fallback)
+        return parsed
+    }
 
     private fun readInventory() = PlayerInventoryState(
         hintTokens = prefs.getInt(KEY_HINT_TOKENS, 3).coerceAtLeast(0),
@@ -123,6 +145,61 @@ class AppPreferences(context: Context) {
 
     fun setMaxRecordedClaimDate(dateIso: String) {
         prefs.edit().putString(KEY_MAX_CLAIM_DATE, dateIso).apply()
+    }
+
+    fun unlockAndSelectTheme(themeId: String) {
+        val next = readState().unlockedThemes + themeId
+        prefs.edit()
+            .putString(KEY_UNLOCKED_THEMES, next.joinToString(","))
+            .putString(KEY_ACTIVE_THEME, themeId)
+            .apply()
+        _state.value = readState()
+    }
+
+    fun selectTheme(themeId: String) {
+        if (themeId !in readState().unlockedThemes) return
+        prefs.edit().putString(KEY_ACTIVE_THEME, themeId).apply()
+        _state.value = readState()
+    }
+
+    fun unlockAndSelectTileSkin(skinId: String) {
+        val next = readState().unlockedTileSkins + skinId
+        prefs.edit()
+            .putString(KEY_UNLOCKED_TILE_SKINS, next.joinToString(","))
+            .putString(KEY_ACTIVE_TILE_SKIN, skinId)
+            .apply()
+        _state.value = readState()
+    }
+
+    fun selectTileSkin(skinId: String) {
+        if (skinId !in readState().unlockedTileSkins) return
+        prefs.edit().putString(KEY_ACTIVE_TILE_SKIN, skinId).apply()
+        _state.value = readState()
+    }
+
+    fun unlockAndSelectAvatar(avatarId: String) {
+        val next = readState().unlockedAvatars + avatarId
+        prefs.edit()
+            .putString(KEY_UNLOCKED_AVATARS, next.joinToString(","))
+            .putString(KEY_ACTIVE_AVATAR, avatarId)
+            .apply()
+        _state.value = readState()
+    }
+
+    fun selectAvatar(avatarId: String) {
+        if (avatarId !in readState().unlockedAvatars) return
+        prefs.edit().putString(KEY_ACTIVE_AVATAR, avatarId).apply()
+        _state.value = readState()
+    }
+
+    fun markDailyChallengeCompleted(dateIso: String) {
+        prefs.edit().putString(KEY_DAILY_CHALLENGE_DATE, dateIso).apply()
+        _state.value = readState()
+    }
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, completed).apply()
+        _state.value = readState()
     }
 
     fun resetInventoryToStarter() {
@@ -210,5 +287,13 @@ class AppPreferences(context: Context) {
         const val KEY_TIME_BOOSTS = "inv_time_boosts"
         const val KEY_DOUBLE_REWARDS = "inv_double_rewards"
         const val KEY_STREAK_FREEZES = "inv_streak_freezes"
+        const val KEY_ACTIVE_THEME = "active_theme_id"
+        const val KEY_UNLOCKED_THEMES = "unlocked_themes_csv"
+        const val KEY_ACTIVE_TILE_SKIN = "active_tile_skin_id"
+        const val KEY_UNLOCKED_TILE_SKINS = "unlocked_tile_skins_csv"
+        const val KEY_ACTIVE_AVATAR = "active_avatar_id"
+        const val KEY_UNLOCKED_AVATARS = "unlocked_avatars_csv"
+        const val KEY_DAILY_CHALLENGE_DATE = "daily_challenge_completed_date"
+        const val KEY_ONBOARDING_DONE = "onboarding_completed"
     }
 }

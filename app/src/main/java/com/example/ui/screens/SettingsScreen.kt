@@ -91,6 +91,7 @@ fun SettingsScreenDialog(
     onSubmitRating: (Int) -> Unit = {},
     onSelectDifficulty: (Difficulty) -> Unit,
     onOpenCoinShop: () -> Unit = {},
+    onReplayTour: () -> Unit = {},
     onExportProgress: suspend () -> String = { "" },
     onResetAllProgress: () -> Unit = {},
     onSyncNow: () -> Unit,
@@ -681,6 +682,18 @@ fun SettingsScreenDialog(
                                     showFeedbackDialog = true
                                 },
                                 testTag = "settings_feedback_row"
+                            )
+                            HorizontalDivider(color = cardBorderSoft.copy(alpha = 0.6f))
+                            SettingsNavRow(
+                                icon = Icons.Rounded.AutoAwesome,
+                                iconTint = EmeraldTertiary,
+                                title = "Replay Welcome Tour",
+                                subtitle = "See quick highlights of games, chimes & themes",
+                                onClick = {
+                                    onDismiss()
+                                    onReplayTour()
+                                },
+                                testTag = "settings_replay_tour_row"
                             )
                         }
                     }
