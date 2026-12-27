@@ -52,6 +52,7 @@ import com.example.firebase.WordAiRepository
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.authStateFlow
 import com.example.firebase.configureAppCheck
+import com.example.firebase.getFirebaseAuthOrNull
 import com.example.games.GameCategory
 import com.example.games.GameDefinition
 import com.example.games.TournamentEvent
@@ -79,6 +80,7 @@ import com.example.util.SoundFeedback
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,12 +111,13 @@ private fun WordVerseAppRoot() {
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
 
-    val auth = Firebase.auth
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val auth = remember { getFirebaseAuthOrNull() }
+    val currentUser by (auth?.authStateFlow() ?: remember { flowOf(null) })
+        .collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     var guestMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (auth.currentUser == null) {
+        if (auth != null && auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -161,7 +164,7 @@ private fun WordVerseAppRoot() {
                 currentUserId = uid,
                 userEmail = currentUser?.email,
                 onAuthChanged = {
-                    if (Firebase.auth.currentUser == null) guestMode = false
+                    if (getFirebaseAuthOrNull()?.currentUser == null) guestMode = false
                 }
             )
         }

@@ -21,8 +21,7 @@ import com.example.games.StickerItem
 import com.example.games.WheelSlice
 import com.example.util.FairPlayGuard
 import com.example.util.LauncherIconManager
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.firebase.getFirebaseAuthOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
@@ -118,13 +117,13 @@ class WordVerseRepository(
 
     fun observeLeaderboardIfSignedIn(): Flow<List<CloudLeaderboardEntry>>? {
         val repo = cloudRepo ?: return null
-        if (Firebase.auth.currentUser == null) return null
+        if (getFirebaseAuthOrNull()?.currentUser == null) return null
         return repo.observeLeaderboard()
     }
 
     fun observeTournamentIfSignedIn(tournamentId: String): Flow<List<CloudTournamentEntry>>? {
         val repo = cloudRepo ?: return null
-        if (Firebase.auth.currentUser == null) return null
+        if (getFirebaseAuthOrNull()?.currentUser == null) return null
         return repo.observeTournamentStandings(tournamentId)
     }
 
@@ -135,7 +134,7 @@ class WordVerseRepository(
         won: Boolean
     ): Result<Unit> {
         val repo = cloudRepo ?: return Result.failure(IllegalStateException("Sign in with Google to join online tournament rankings."))
-        if (Firebase.auth.currentUser == null) {
+        if (getFirebaseAuthOrNull()?.currentUser == null) {
             return Result.failure(IllegalStateException("Sign in with Google to join online tournament rankings."))
         }
         val current = dao.getPlayerStats() ?: return Result.failure(IllegalStateException("No player profile yet."))
@@ -611,7 +610,7 @@ class WordVerseRepository(
         )
 
         val repo = cloudRepo
-        if (repo != null && Firebase.auth.currentUser != null) {
+        if (repo != null && getFirebaseAuthOrNull()?.currentUser != null) {
             try {
                 repo.recordGameResult(
                     gameNumber = game.number,
@@ -646,7 +645,7 @@ class WordVerseRepository(
 
     suspend fun syncProfileToCloud(): Result<Unit> {
         val repo = cloudRepo ?: return Result.failure(IllegalStateException("Sign in with Google to sync to the cloud."))
-        if (Firebase.auth.currentUser == null) {
+        if (getFirebaseAuthOrNull()?.currentUser == null) {
             return Result.failure(IllegalStateException("Sign in with Google to sync to the cloud."))
         }
         val current = dao.getPlayerStats() ?: return Result.failure(IllegalStateException("No profile data yet."))
