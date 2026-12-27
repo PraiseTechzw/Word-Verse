@@ -14,7 +14,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ import com.example.games.WordBank
 import com.example.ui.theme.*
 import com.example.util.SoundFeedback
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
 import kotlin.random.Random
 
 private val PairLinePalette = listOf(
@@ -130,7 +133,7 @@ fun QuizChoiceGameScreen(
             correctCount += 1
             val pts = 45 + (streak - 1).coerceAtLeast(0) * 10
             totalScore += pts
-            burstLabel = if (streak >= 2) "+$pts 🔥" else "+$pts"
+            burstLabel = "+$pts"
             burstKey += 1
             onScoreDelta(pts)
         } else {
@@ -165,11 +168,13 @@ fun QuizChoiceGameScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             GameProgressStrip(
-                leadingLabel = if (aiRiddle != null) "Gemini AI Bonus Case" else "Question ${currentIndex + 1} of $totalRounds",
+                leadingLabel = if (aiRiddle != null) "Bonus Case" else "Question ${currentIndex + 1} of $totalRounds",
                 progressCurrent = currentIndex + 1,
                 progressTotal = totalRounds,
                 accentColor = game.category.accent,
-                trailingBadge = if (streak >= 2) "🔥 $streak Streak" else "$correctCount/$totalRounds Correct"
+                trailingBadge = if (streak >= 2) "$streak Streak" else "$correctCount/$totalRounds Correct",
+                trailingIcon = if (streak >= 2) Icons.Rounded.LocalFireDepartment else null,
+                trailingColor = if (streak >= 2) CoralError else game.category.accent
             )
 
             if (game.supportsAi && isSignedIn) {
@@ -320,7 +325,13 @@ fun QuizChoiceGameScreen(
                                 )
                             }
                         }
-                        FloatingScoreBurst(label = burstLabel, burstKey = burstKey, modifier = Modifier.padding(top = 6.dp))
+                        FloatingScoreBurst(
+                            label = burstLabel,
+                            burstKey = burstKey,
+                            leadingIcon = if (streak >= 2) Icons.Rounded.LocalFireDepartment else null,
+                            color = if (streak >= 2) CoralError else EmeraldTertiary,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
@@ -457,7 +468,10 @@ fun MatchPairsGameScreen(
     var boardOriginRoot by remember { mutableStateOf(Offset.Zero) }
     val leftBoundsRoot = remember(pairs) { mutableStateMapOf<String, Rect>() }
     val rightBoundsRoot = remember(pairs) { mutableStateMapOf<String, Rect>() }
+    val density = LocalDensity.current
     val primaryColor = MaterialTheme.colorScheme.primary
+    val dragSlopPx = with(density) { 12.dp.toPx() }
+    val hitPadPx = with(density) { 12.dp.toPx() }
 
     fun attemptMatch(left: String, right: String) {
         if (left in matchedLeft) return
@@ -514,55 +528,79 @@ fun MatchPairsGameScreen(
                     .onGloballyPositioned { coords ->
                         boardOriginRoot = coords.positionInRoot()
                     }
-                    .pointerInput(pairs, matchedLeft) {
-                        detectDragGestures(
-                            onDragStart = { localStart ->
-                                val rootPos = localStart + boardOriginRoot
-                                val hitL = leftBoundsRoot.entries.firstOrNull {
-                                    it.key !in matchedLeft && it.value.contains(rootPos)
-                                }?.key
-                                val hitR = rightBoundsRoot.entries.firstOrNull {
-                                    val owner = pairs.firstOrNull { p -> p.right == it.key }
-                                    owner != null && owner.left !in matchedLeft && it.value.contains(rootPos)
-                                }?.key
-                                if (hitL != null) {
-                                    dragFromLeft = hitL; dragFromRight = null
-                                    selectedLeft = hitL; selectedRight = null
-                                    dragPointerRoot = rootPos
-                                    SoundFeedback.tap(view)
-                                } else if (hitR != null) {
-                                    dragFromRight = hitR; dragFromLeft = null
-                                    selectedRight = hitR; selectedLeft = null
-                                    dragPointerRoot = rootPos
-                                    SoundFeedback.tap(view)
+                    .pointerInput(pairs, matchedLeft, hitPadPx, dragSlopPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startRoot = down.position + boardOriginRoot
+                            val hitL = leftBoundsRoot.entries.firstOrNull {
+                                it.key !in matchedLeft && it.value.inflate(hitPadPx).contains(startRoot)
+                            }?.key
+                            val hitR = rightBoundsRoot.entries.firstOrNull {
+                                val owner = pairs.firstOrNull { p -> p.right == it.key }
+                                owner != null && owner.left !in matchedLeft && it.value.inflate(hitPadPx).contains(startRoot)
+                            }?.key
+                            if (hitL == null && hitR == null) return@awaitEachGesture
+
+                            down.consume()
+                            val startLocal = down.position
+                            var dragStarted = false
+                            var lastRoot = startRoot
+                            val pointerId = down.id
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
                                 }
-                            },
-                            onDrag = { change, _ ->
-                                if (dragFromLeft == null && dragFromRight == null) return@detectDragGestures
                                 change.consume()
-                                dragPointerRoot = change.position + boardOriginRoot
-                            },
-                            onDragEnd = {
-                                val ptr = dragPointerRoot
-                                if (ptr != null) {
-                                    val fromL = dragFromLeft
-                                    val fromR = dragFromRight
-                                    if (fromL != null) {
-                                        val targetR = rightBoundsRoot.entries.firstOrNull { it.value.contains(ptr) }?.key
-                                        if (targetR != null) attemptMatch(fromL, targetR)
-                                    } else if (fromR != null) {
-                                        val targetL = leftBoundsRoot.entries.firstOrNull {
-                                            it.key !in matchedLeft && it.value.contains(ptr)
-                                        }?.key
-                                        if (targetL != null) attemptMatch(targetL, fromR)
+                                val pos = change.position
+                                lastRoot = pos + boardOriginRoot
+                                if (!dragStarted && hypot(pos.x - startLocal.x, pos.y - startLocal.y) >= dragSlopPx) {
+                                    dragStarted = true
+                                    dragFromLeft = hitL
+                                    dragFromRight = hitR
+                                    if (hitL != null) {
+                                        selectedLeft = hitL; selectedRight = null
+                                    } else {
+                                        selectedRight = hitR; selectedLeft = null
                                     }
+                                    SoundFeedback.tap(view)
+                                }
+                                if (dragStarted) {
+                                    dragPointerRoot = lastRoot
+                                }
+                            }
+
+                            if (dragStarted) {
+                                if (hitL != null) {
+                                    val targetR = rightBoundsRoot.entries.firstOrNull {
+                                        val owner = pairs.firstOrNull { p -> p.right == it.key }
+                                        owner != null && owner.left !in matchedLeft && it.value.inflate(hitPadPx).contains(lastRoot)
+                                    }?.key
+                                    if (targetR != null) attemptMatch(hitL, targetR)
+                                } else if (hitR != null) {
+                                    val targetL = leftBoundsRoot.entries.firstOrNull {
+                                        it.key !in matchedLeft && it.value.inflate(hitPadPx).contains(lastRoot)
+                                    }?.key
+                                    if (targetL != null) attemptMatch(targetL, hitR)
                                 }
                                 dragFromLeft = null; dragFromRight = null; dragPointerRoot = null
-                            },
-                            onDragCancel = {
-                                dragFromLeft = null; dragFromRight = null; dragPointerRoot = null
+                            } else {
+                                // Clean tap-to-pair fallback
+                                SoundFeedback.tap(view)
+                                if (hitL != null) {
+                                    val sr = selectedRight
+                                    if (sr != null) attemptMatch(hitL, sr)
+                                    else selectedLeft = if (selectedLeft == hitL) null else hitL
+                                } else if (hitR != null) {
+                                    val sl = selectedLeft
+                                    if (sl != null) attemptMatch(sl, hitR)
+                                    else selectedRight = if (selectedRight == hitR) null else hitR
+                                }
                             }
-                        )
+                        }
                     }
             ) {
                 Row(
@@ -589,12 +627,7 @@ fun MatchPairsGameScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.2.dp, if (done || selected) pairColor else MaterialTheme.colorScheme.outlineVariant),
                                 enabled = !done,
-                                onClick = {
-                                    SoundFeedback.tap(view)
-                                    val sr = selectedRight
-                                    if (sr != null) attemptMatch(pair.left, sr)
-                                    else selectedLeft = if (selected) null else pair.left
-                                },
+                                onClick = null,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 58.dp)
@@ -635,12 +668,7 @@ fun MatchPairsGameScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.2.dp, if (done || selected) pairColor else MaterialTheme.colorScheme.outlineVariant),
                                 enabled = !done,
-                                onClick = {
-                                    SoundFeedback.tap(view)
-                                    val sl = selectedLeft
-                                    if (sl != null) attemptMatch(sl, rightText)
-                                    else selectedRight = if (selected) null else rightText
-                                },
+                                onClick = null,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 58.dp)

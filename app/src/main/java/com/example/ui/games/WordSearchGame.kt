@@ -15,7 +15,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,9 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,27 +42,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.games.Difficulty
 import com.example.games.WordSearchAndHuntBank
 import com.example.ui.theme.CoralError
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldTertiary
+import com.example.ui.theme.GoldTrimSoft
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.SoundFeedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.sin
 import kotlin.random.Random
 
 private val HighlighterPalette = listOf(
@@ -83,6 +100,50 @@ private data class FoundWordTrack(
 
 private enum class SearchFeedbackKind { IDLE, DRAG, FOUND, MISS }
 
+@Composable
+internal fun CategoryEmblemBadge(
+    emblemRes: Int?,
+    icon: ImageVector,
+    accent: Color,
+    container: Color,
+    size: Dp = 26.dp,
+    selected: Boolean = false
+) {
+    val isPreview = LocalInspectionMode.current
+    if (emblemRes != null) {
+        Surface(
+            modifier = Modifier.size(size),
+            shape = CircleShape,
+            color = Color.White,
+            border = if (selected) BorderStroke(1.2.dp, Color.White) else BorderStroke(0.8.dp, accent.copy(alpha = 0.28f))
+        ) {
+            AsyncImage(
+                model = emblemRes,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                placeholder = if (isPreview) ColorPainter(container) else null,
+                error = ColorPainter(container),
+                modifier = Modifier.fillMaxSize().clip(CircleShape)
+            )
+        }
+    } else {
+        Surface(
+            modifier = Modifier.size(size),
+            shape = CircleShape,
+            color = if (selected) Color.White.copy(alpha = 0.24f) else container
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) Color.White else accent,
+                    modifier = Modifier.size(size * 0.62f)
+                )
+            }
+        }
+    }
+}
+
 private fun straightLinePath(
     start: Pair<Int, Int>,
     end: Pair<Int, Int>,
@@ -103,6 +164,51 @@ private fun straightLinePath(
         out.add(nr to nc)
     }
     return out
+}
+
+/**
+ * Smoothly snaps any drag vector from [start] to the nearest 8-way compass direction
+ * (horizontal, vertical, or 45° diagonal) so swiping diagonally never stalls or drops out.
+ */
+private fun snapEightWayLinePath(
+    start: Pair<Int, Int>,
+    currentPos: Offset,
+    stridePx: Float,
+    cellPx: Float,
+    boardSize: Int
+): List<Pair<Int, Int>> {
+    val startCenter = Offset(
+        x = start.second * stridePx + cellPx / 2f,
+        y = start.first * stridePx + cellPx / 2f
+    )
+    val dx = currentPos.x - startCenter.x
+    val dy = currentPos.y - startCenter.y
+    if (hypot(dx, dy) < cellPx * 0.42f) return listOf(start)
+
+    val angle = atan2(dy, dx)
+    val sector = (angle / (PI / 4.0)).roundToInt()
+    val snappedAngle = sector * (PI / 4.0)
+    val dc = cos(snappedAngle).roundToInt().coerceIn(-1, 1)
+    val dr = sin(snappedAngle).roundToInt().coerceIn(-1, 1)
+    if (dr == 0 && dc == 0) return listOf(start)
+
+    val stepLen = if (dr != 0 && dc != 0) stridePx * 1.4142135f else stridePx
+    val ux = dc * stridePx / stepLen
+    val uy = dr * stridePx / stepLen
+    val projectedSteps = ((dx * ux + dy * uy) / stepLen).roundToInt().coerceAtLeast(0)
+
+    val maxRowSteps = when {
+        dr > 0 -> boardSize - 1 - start.first
+        dr < 0 -> start.first
+        else -> boardSize
+    }
+    val maxColSteps = when {
+        dc > 0 -> boardSize - 1 - start.second
+        dc < 0 -> start.second
+        else -> boardSize
+    }
+    val steps = projectedSteps.coerceAtMost(minOf(maxRowSteps, maxColSteps))
+    return (0..steps).map { i -> (start.first + dr * i) to (start.second + dc * i) }
 }
 
 private data class GeneratedSearchBoard(
@@ -197,14 +303,27 @@ fun WordSearchGameScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    var selectedCategoryIdx by remember(seed) {
-        mutableIntStateOf(seed.mod(WordSearchAndHuntBank.searchCategories.size))
+    val allCats = WordSearchAndHuntBank.searchCategories
+    val unlockedIndices = remember(stageNumber) {
+        allCats.indices.filter { stageNumber >= allCats[it].unlockStage }.ifEmpty { listOf(0) }
+    }
+    var isAllMode by remember(seed, stageNumber) { mutableStateOf(true) }
+    var isRandomMode by remember(seed, stageNumber) { mutableStateOf(false) }
+    var selectedCategoryIdx by remember(seed, stageNumber) {
+        mutableIntStateOf(unlockedIndices[seed.mod(unlockedIndices.size)])
     }
     var boardNonce by remember(seed, difficulty, stageNumber) { mutableIntStateOf(0) }
 
-    val level = remember(selectedCategoryIdx, difficulty, stageNumber, seed, boardNonce) {
+    val activeCategoryIdx = remember(isAllMode, isRandomMode, selectedCategoryIdx, unlockedIndices, seed, boardNonce, stageNumber) {
+        when {
+            isAllMode -> unlockedIndices[(seed + stageNumber + boardNonce).mod(unlockedIndices.size)]
+            else -> if (selectedCategoryIdx in unlockedIndices) selectedCategoryIdx else unlockedIndices.first()
+        }
+    }
+
+    val level = remember(activeCategoryIdx, difficulty, stageNumber, seed, boardNonce) {
         WordSearchAndHuntBank.buildSearchLevel(
-            categoryIndex = selectedCategoryIdx,
+            categoryIndex = activeCategoryIdx,
             difficulty = difficulty,
             stageNumber = stageNumber,
             seed = seed + boardNonce * 101
@@ -216,7 +335,7 @@ fun WordSearchGameScreen(
             size = level.gridSize,
             words = level.targetWords,
             directions = level.directions,
-            rngSeed = seed + selectedCategoryIdx * 43 + boardNonce * 79 + stageNumber * 13
+            rngSeed = seed + activeCategoryIdx * 43 + boardNonce * 79 + stageNumber * 13
         )
     }
     val board = generated.grid
@@ -321,7 +440,8 @@ fun WordSearchGameScreen(
                 hintCell = null
             }
             selectedCells = emptyList()
-            previewText = "+$pts  $matchedWord!"
+            val meaning = level.category.wordMeanings[matchedWord]
+            previewText = if (meaning != null) "+$pts  $matchedWord — $meaning" else "+$pts  $matchedWord!"
             feedbackKind = SearchFeedbackKind.FOUND
             triggerPop()
             onScoreDelta(pts)
@@ -398,7 +518,7 @@ fun WordSearchGameScreen(
                 .padding(horizontal = screenPad, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Scrollable Category Picker Bar
+            // Scrollable Category Picker Bar (All + Random + Stage-Locked Categories)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -406,39 +526,197 @@ fun WordSearchGameScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WordSearchAndHuntBank.searchCategories.forEachIndexed { idx, cat ->
-                    val isSelected = idx == selectedCategoryIdx
+                // "All" chip (cycles across unlocked categories)
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable {
+                            SoundFeedback.tap(view)
+                            isAllMode = true
+                            isRandomMode = false
+                            boardNonce += 1
+                        }
+                        .testTag("search_cat_all"),
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isAllMode) primaryColor else MaterialTheme.colorScheme.surface,
+                    shadowElevation = if (isAllMode) 3.dp else 0.dp,
+                    border = BorderStroke(
+                        if (isAllMode) 1.5.dp else 1.2.dp,
+                        if (isAllMode) primaryColor else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CategoryEmblemBadge(
+                            emblemRes = null,
+                            icon = Icons.Rounded.GridView,
+                            accent = primaryColor,
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            size = 24.dp,
+                            selected = isAllMode
+                        )
+                        Text(
+                            text = "All (${unlockedIndices.size}/${allCats.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isAllMode) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            color = if (isAllMode) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // "Random" chip (rolls a random unlocked category & board each tap)
+                val randomAccent = Color(0xFF7C3AED)
+                val randomContainer = Color(0xFFEDE9FE)
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable {
+                            SoundFeedback.tap(view)
+                            isRandomMode = true
+                            isAllMode = false
+                            val otherUnlocked = unlockedIndices.filter { it != activeCategoryIdx }
+                            val pickPool = if (otherUnlocked.isNotEmpty()) otherUnlocked else unlockedIndices
+                            val picked = pickPool.random()
+                            selectedCategoryIdx = picked
+                            boardNonce += 1
+                            previewText = "Random: ${allCats[picked].title}!"
+                        }
+                        .testTag("search_cat_random"),
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isRandomMode) randomAccent else MaterialTheme.colorScheme.surface,
+                    shadowElevation = if (isRandomMode) 3.dp else 0.dp,
+                    border = BorderStroke(
+                        if (isRandomMode) 1.5.dp else 1.2.dp,
+                        if (isRandomMode) randomAccent else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CategoryEmblemBadge(
+                            emblemRes = null,
+                            icon = Icons.Rounded.Casino,
+                            accent = randomAccent,
+                            container = randomContainer,
+                            size = 24.dp,
+                            selected = isRandomMode
+                        )
+                        Text(
+                            text = "Random",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isRandomMode) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            color = if (isRandomMode) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // Individual category chips with stage-based lock/unlock state
+                allCats.forEachIndexed { idx, cat ->
+                    val unlocked = stageNumber >= cat.unlockStage
+                    val isSelected = !isAllMode && !isRandomMode && idx == activeCategoryIdx
                     Surface(
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .clickable {
-                                if (selectedCategoryIdx != idx) {
+                                if (!unlocked) {
+                                    SoundFeedback.wrong(view)
+                                    previewText = "${cat.title} unlocks at Stage ${cat.unlockStage} (you're on Stage $stageNumber)"
+                                    feedbackKind = SearchFeedbackKind.MISS
+                                    triggerShake()
+                                } else {
                                     SoundFeedback.tap(view)
-                                    selectedCategoryIdx = idx
-                                    boardNonce = 0
+                                    isAllMode = false
+                                    isRandomMode = false
+                                    if (selectedCategoryIdx != idx) {
+                                        selectedCategoryIdx = idx
+                                        boardNonce = 0
+                                    }
                                 }
                             }
                             .testTag("search_cat_${cat.id}"),
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) primaryColor else MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(24.dp),
+                        color = when {
+                            isSelected -> cat.accent
+                            !unlocked -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+                            else -> MaterialTheme.colorScheme.surface
+                        },
+                        shadowElevation = if (isSelected) 3.dp else 0.dp,
                         border = BorderStroke(
-                            1.2.dp,
-                            if (isSelected) primaryColor else MaterialTheme.colorScheme.outlineVariant
+                            if (isSelected) 1.5.dp else 1.2.dp,
+                            when {
+                                isSelected -> cat.accent
+                                !unlocked -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                else -> MaterialTheme.colorScheme.outlineVariant
+                            }
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(cat.emoji, fontSize = 14.sp)
+                            if (unlocked) {
+                                CategoryEmblemBadge(
+                                    emblemRes = cat.emblemRes,
+                                    icon = cat.icon,
+                                    accent = cat.accent,
+                                    container = cat.container,
+                                    size = 26.dp,
+                                    selected = isSelected
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.size(24.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "${cat.title} locked until stage ${cat.unlockStage}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = cat.title,
                                 style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                 maxLines = 1,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                color = when {
+                                    isSelected -> Color.White
+                                    !unlocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
                             )
+                            if (!unlocked) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+                                ) {
+                                    Text(
+                                        text = "Stg ${cat.unlockStage}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -453,17 +731,31 @@ fun WordSearchGameScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    shape = RoundedCornerShape(14.dp),
+                    color = level.category.container,
+                    border = BorderStroke(1.dp, level.category.accent.copy(alpha = 0.28f))
                 ) {
-                    Text(
-                        text = "${level.category.emoji} ${level.tierLabel}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        maxLines = 1
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CategoryEmblemBadge(
+                            emblemRes = level.category.emblemRes,
+                            icon = level.category.icon,
+                            accent = level.category.accent,
+                            container = level.category.container,
+                            size = 22.dp
+                        )
+                        Text(
+                            text = "${level.category.title} • ${level.tierLabel}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = level.category.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Text(
                     text = "${foundWordSet.size} / ${targetWords.size} Found",
@@ -544,43 +836,86 @@ fun WordSearchGameScreen(
                 Box(
                     modifier = Modifier
                         .padding(cardPad)
-                        .pointerInput(board, targetWords, foundWordSet) {
-                            detectDragGestures(
-                                onDragStart = { startOffset ->
-                                    val cell = offsetToCell(startOffset) ?: return@detectDragGestures
-                                    dragStartCell = cell
-                                    selectedCells = listOf(cell)
-                                    feedbackKind = SearchFeedbackKind.DRAG
-                                    previewText = board[cell.first][cell.second].toString()
-                                    SoundFeedback.tap(view)
-                                },
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    val start = dragStartCell ?: return@detectDragGestures
-                                    val hovered = offsetToCell(change.position) ?: return@detectDragGestures
-                                    val line = straightLinePath(start, hovered, size)
-                                    if (line != null && line != selectedCells) {
-                                        selectedCells = line
-                                        feedbackKind = SearchFeedbackKind.DRAG
-                                        previewText = line.joinToString("") { board[it.first][it.second].toString() }
-                                        SoundFeedback.tap(view)
+                        .pointerInput(board, targetWords, foundWordSet, size, stridePx, cellPx) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startCell = offsetToCell(down.position) ?: return@awaitEachGesture
+                                down.consume()
+                                val startPos = down.position
+                                val prevAnchor = selectedCells.singleOrNull()
+                                var dragStarted = false
+                                val pointerId = down.id
+                                val dragThreshold = cellPx * 0.32f
+
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
                                     }
-                                },
-                                onDragEnd = {
-                                    dragStartCell = null
+                                    change.consume()
+                                    val pos = change.position
+                                    if (!dragStarted) {
+                                        val moved = hypot(pos.x - startPos.x, pos.y - startPos.y) >= dragThreshold
+                                        val hovered = offsetToCell(pos)
+                                        if (moved || (hovered != null && hovered != startCell)) {
+                                            dragStarted = true
+                                            dragStartCell = startCell
+                                            selectedCells = listOf(startCell)
+                                            feedbackKind = SearchFeedbackKind.DRAG
+                                            previewText = board[startCell.first][startCell.second].toString()
+                                            SoundFeedback.tap(view)
+                                        }
+                                    }
+                                    if (dragStarted) {
+                                        val line = snapEightWayLinePath(startCell, pos, stridePx, cellPx, size)
+                                        if (line != selectedCells) {
+                                            selectedCells = line
+                                            feedbackKind = SearchFeedbackKind.DRAG
+                                            previewText = line.joinToString("") { board[it.first][it.second].toString() }
+                                            SoundFeedback.tap(view)
+                                        }
+                                    }
+                                }
+
+                                dragStartCell = null
+                                if (dragStarted) {
                                     if (!tryMatch(clearOnMiss = true)) {
-                                        if (selectedCells.size == 1) {
+                                        if (selectedCells.size <= 1) {
                                             feedbackKind = SearchFeedbackKind.DRAG
                                         }
                                     }
-                                },
-                                onDragCancel = {
-                                    dragStartCell = null
-                                    selectedCells = emptyList()
-                                    feedbackKind = SearchFeedbackKind.IDLE
-                                    previewText = ""
+                                } else {
+                                    // Smooth two-tap selection (tap start letter, tap end letter!)
+                                    if (prevAnchor != null && prevAnchor != startCell) {
+                                        val ray = straightLinePath(prevAnchor, startCell, size)
+                                        if (ray != null && ray.size >= 2) {
+                                            selectedCells = ray
+                                            feedbackKind = SearchFeedbackKind.DRAG
+                                            if (!tryMatch(clearOnMiss = true)) {
+                                                selectedCells = listOf(startCell)
+                                                previewText = board[startCell.first][startCell.second].toString()
+                                            }
+                                        } else {
+                                            SoundFeedback.tap(view)
+                                            selectedCells = listOf(startCell)
+                                            feedbackKind = SearchFeedbackKind.DRAG
+                                            previewText = board[startCell.first][startCell.second].toString()
+                                        }
+                                    } else if (prevAnchor == startCell) {
+                                        SoundFeedback.tap(view)
+                                        selectedCells = emptyList()
+                                        feedbackKind = SearchFeedbackKind.IDLE
+                                        previewText = ""
+                                    } else {
+                                        SoundFeedback.tap(view)
+                                        selectedCells = listOf(startCell)
+                                        feedbackKind = SearchFeedbackKind.DRAG
+                                        previewText = board[startCell.first][startCell.second].toString()
+                                    }
                                 }
-                            )
+                            }
                         }
                 ) {
                     // Underlying letter tiles
@@ -601,13 +936,7 @@ fun WordSearchGameScreen(
                                             .size(gridCellSize)
                                             .scale(cellScale)
                                             .clip(RoundedCornerShape(if (size >= 9) 6.dp else 9.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f))
-                                            .clickable {
-                                                SoundFeedback.tap(view)
-                                                selectedCells = if (isSelected) selectedCells - rc else selectedCells + rc
-                                                feedbackKind = if (selectedCells.isEmpty()) SearchFeedbackKind.IDLE else SearchFeedbackKind.DRAG
-                                                tryMatch(clearOnMiss = false)
-                                            },
+                                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -764,7 +1093,9 @@ fun WordSearchGameScreen(
                                         )
                                     }
                                     Text(
-                                        text = w,
+                                        text = if (done && level.category.wordMeanings.containsKey(w))
+                                            "$w (${level.category.wordMeanings[w]})"
+                                        else w,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = if (isCompact) 11.sp else 12.sp,

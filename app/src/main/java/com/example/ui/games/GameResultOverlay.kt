@@ -84,8 +84,9 @@ fun GameHeaderBar(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shadowElevation = 2.dp
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

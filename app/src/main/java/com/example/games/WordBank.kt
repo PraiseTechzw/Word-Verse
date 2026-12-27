@@ -95,6 +95,40 @@ object WordBank {
         "PALACE", "PARADE", "PENCIL", "SUNSET", "POETRY", "PORTAL", "QUARTZ", "TEMPLE", "REASON", "REWARD"
     ).filter { it.length == 6 }.distinct()
 
+    // Verified 5-letter & 6-letter ChiShona words for Wordle category toggle
+    val shonaWordle5Words: List<String> = listOf(
+        "MHORO", "MVURA", "SHIRI", "MOMBE", "SADZA", "NYIKA", "MBIRA", "NGOMA", "TSORO", "MAZWI",
+        "MWANA", "MUNHU", "VANHU", "MHURI", "HWAI", "TSURO", "NYOKA", "MBIZI", "DANDA", "DZIVA",
+        "MHEPO", "DOMBO", "SANGO", "NYAMA", "MUNYU", "MANGO", "NZIRA", "RWIZI", "NHASI", "USIKU",
+        "TAURA", "NYORA", "TENDA", "MAOKO", "MUKAI", "RUDO"
+    ).filter { it.length == 5 }.distinct()
+
+    val shonaWordle6Words: List<String> = listOf(
+        "SHUMBA", "NGWENA", "MWEDZI", "RUGARE", "TSAMBA", "DZIDZO", "KUFARA", "RUKOVA", "MUSIKA",
+        "MUFARO", "SEKURU", "AMBUYA", "MBUDZI", "SHIZHA", "MUKAKA", "TAFURA", "RWENDO", "SHAMBA"
+    ).filter { it.length == 6 }.distinct()
+
+    val shonaScramblePool: List<Pair<String, String>> = listOf(
+        "MHORO" to "Hello / Friendly greeting",
+        "MVURA" to "Water or refreshing rain",
+        "SADZA" to "Beloved staple maize meal",
+        "SHUMBA" to "Lion, king of the savanna",
+        "MWEDZI" to "Glowing moon or month",
+        "MBIRA" to "Traditional thumb piano",
+        "NGOMA" to "Rhythmic traditional drum",
+        "RUGARE" to "Peace and calm comfort",
+        "MUFARO" to "Pure joy and delight",
+        "CHIKORO" to "School where you learn",
+        "SHAMWARI" to "Loyal trusted friend",
+        "MANGWANI" to "Bright morning greeting",
+        "ZIMBABWE" to "Great house of stone",
+        "RUVIMBO" to "Hope and steadfast trust",
+        "CHOKWADI" to "Truth and honesty",
+        "RUKOVA" to "Flowing country river",
+        "MUTAMBO" to "Game or joyful festival",
+        "TINOTENDA" to "We thank you warmly"
+    )
+
     // 90 Scramble/Jumble/Spelling words (30 per difficulty)
     val scramblePool: Map<Difficulty, List<Pair<String, String>>> = mapOf(
         Difficulty.BEGINNER to listOf(

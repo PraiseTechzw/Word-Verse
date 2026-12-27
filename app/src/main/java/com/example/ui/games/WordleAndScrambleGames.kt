@@ -9,7 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -20,7 +21,9 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,22 +38,82 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.games.AntiRepeatDeck
 import com.example.games.Difficulty
 import com.example.games.WordBank
+import com.example.games.WordSearchAndHuntBank
 import com.example.ui.theme.*
 import com.example.util.SoundFeedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
 import kotlin.random.Random
 
 private enum class TileMark { NONE, ABSENT, PRESENT, CORRECT }
+
+@Composable
+private fun WordPackToggleRow(
+    useShona: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    val view = LocalView.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val options = listOf(false to "English", true to "Shona")
+        options.forEach { (isShonaOpt, label) ->
+            val selected = useShona == isShonaOpt
+            val accent = if (isShonaOpt) WordSearchAndHuntBank.categoryAccentFor("shona") else MaterialTheme.colorScheme.primary
+            val container = if (isShonaOpt) WordSearchAndHuntBank.categoryContainerFor("shona") else MaterialTheme.colorScheme.primaryContainer
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable {
+                        if (!selected) {
+                            SoundFeedback.tap(view)
+                            onToggle(isShonaOpt)
+                        }
+                    }
+                    .testTag(if (isShonaOpt) "lang_chip_shona" else "lang_chip_english"),
+                shape = RoundedCornerShape(24.dp),
+                color = if (selected) accent else MaterialTheme.colorScheme.surface,
+                shadowElevation = if (selected) 2.dp else 0.dp,
+                border = BorderStroke(1.2.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CategoryEmblemBadge(
+                        emblemRes = if (isShonaOpt) R.drawable.img_cat_shona_emblem_1798368380060 else null,
+                        icon = if (isShonaOpt) Icons.Rounded.Translate else Icons.Rounded.MenuBook,
+                        accent = accent,
+                        container = container,
+                        size = 24.dp,
+                        selected = selected
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
 
 private fun evaluateWordleGuess(guess: String, target: String): List<TileMark> {
     val result = MutableList(target.length) { TileMark.ABSENT }
@@ -81,21 +144,36 @@ fun WordleGameScreen(
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val pool = if (difficulty == Difficulty.EXPERT) WordBank.wordle6Words else WordBank.wordle5Words
-    val target = remember(seed, difficulty) {
-        val salt = if (difficulty == Difficulty.EXPERT) 607 else 503
+    var useShona by remember(seed, difficulty) { mutableStateOf(false) }
+    val pool = remember(difficulty, useShona) {
+        when {
+            useShona && difficulty == Difficulty.EXPERT -> WordBank.shonaWordle6Words
+            useShona -> WordBank.shonaWordle5Words
+            difficulty == Difficulty.EXPERT -> WordBank.wordle6Words
+            else -> WordBank.wordle5Words
+        }
+    }
+    val target = remember(seed, difficulty, useShona) {
+        val salt = (if (difficulty == Difficulty.EXPERT) 607 else 503) + if (useShona) 97 else 0
         AntiRepeatDeck.pick(pool, index = seed, deckSalt = salt).uppercase()
     }
     val wordLen = target.length
     val maxAttempts = 6
+    val shonaMeaning = if (useShona) WordSearchAndHuntBank.shonaMeanings[target] else null
 
-    LaunchedEffect(target) {
-        onExposeHintContext("Target is a $wordLen-letter English word starting with '${target.first()}' and ending with '${target.last()}' (word: $target).")
+    LaunchedEffect(target, useShona) {
+        val lang = if (useShona) "Shona" else "English"
+        val meaningHint = shonaMeaning?.let { " Meaning: '$it'." }.orEmpty()
+        onExposeHintContext("Target is a $wordLen-letter $lang word starting with '${target.first()}' and ending with '${target.last()}'.$meaningHint")
     }
 
     var guesses by remember(target) { mutableStateOf(listOf<String>()) }
     var currentInput by remember(target) { mutableStateOf("") }
-    var statusMsg by remember(target) { mutableStateOf("Guess the $wordLen-letter secret word") }
+    var statusMsg by remember(target) {
+        mutableStateOf(
+            if (useShona) "Guess the $wordLen-letter Shona word" else "Guess the $wordLen-letter secret word"
+        )
+    }
     var bannerTone by remember(target) { mutableStateOf(GameBannerTone.IDLE) }
     var bannerKey by remember(target) { mutableIntStateOf(0) }
     var popCol by remember(target) { mutableIntStateOf(-1) }
@@ -137,22 +215,26 @@ fun WordleGameScreen(
         popCol = -1
         if (guessed == target) {
             SoundFeedback.correct(view)
-            statusMsg = "Brilliant! $target!"
+            statusMsg = if (shonaMeaning != null) "$target — $shonaMeaning!" else "Brilliant! $target!"
             bannerTone = GameBannerTone.SUCCESS
             bannerKey += 1
             scope.launch {
                 delay(520L)
                 val score = (maxAttempts - nextGuesses.size + 1) * 40 + 60
-                onFinish(score, true, "Solved $target in ${nextGuesses.size}/$maxAttempts tries!")
+                val sub = if (shonaMeaning != null) "Solved $target ($shonaMeaning) in ${nextGuesses.size}/$maxAttempts tries!"
+                else "Solved $target in ${nextGuesses.size}/$maxAttempts tries!"
+                onFinish(score, true, sub)
             }
         } else if (nextGuesses.size >= maxAttempts) {
             SoundFeedback.wrong(view)
-            statusMsg = "Word was $target"
+            statusMsg = if (shonaMeaning != null) "Word was $target ($shonaMeaning)" else "Word was $target"
             bannerTone = GameBannerTone.ERROR
             bannerKey += 1
             scope.launch {
                 delay(650L)
-                onFinish(20, false, "The secret word was $target.")
+                val sub = if (shonaMeaning != null) "The Shona word was $target ($shonaMeaning)."
+                else "The secret word was $target."
+                onFinish(20, false, sub)
             }
         } else {
             SoundFeedback.tap(view)
@@ -180,6 +262,9 @@ fun WordleGameScreen(
                 .padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            WordPackToggleRow(useShona = useShona, onToggle = { useShona = it })
+            Spacer(modifier = Modifier.height(8.dp))
+
             // Compact legend + tries dots
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -449,14 +534,19 @@ fun ScrambleGameScreen(
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val pool = remember(difficulty, seed) {
-        val primary = WordBank.scramblePool[difficulty] ?: WordBank.scramblePool.getValue(Difficulty.BEGINNER)
-        val combined = (primary + WordBank.scramblePool.values.flatten()).distinctBy { it.first }
-        val activePool = if (combined.size >= 30) combined else primary
-        AntiRepeatDeck.pickBatch(activePool, startIndex = seed * 3, count = 3, deckSalt = 811 + difficulty.ordinal * 31)
+    var useShona by remember(seed, difficulty) { mutableStateOf(false) }
+    val pool = remember(difficulty, seed, useShona) {
+        if (useShona) {
+            AntiRepeatDeck.pickBatch(WordBank.shonaScramblePool, startIndex = seed * 3, count = 3, deckSalt = 743)
+        } else {
+            val primary = WordBank.scramblePool[difficulty] ?: WordBank.scramblePool.getValue(Difficulty.BEGINNER)
+            val combined = (primary + WordBank.scramblePool.values.flatten()).distinctBy { it.first }
+            val activePool = if (combined.size >= 30) combined else primary
+            AntiRepeatDeck.pickBatch(activePool, startIndex = seed * 3, count = 3, deckSalt = 811 + difficulty.ordinal * 31)
+        }
     }
-    var roundIndex by remember(seed, difficulty) { mutableIntStateOf(0) }
-    var totalRawScore by remember(seed, difficulty) { mutableIntStateOf(0) }
+    var roundIndex by remember(seed, difficulty, useShona) { mutableIntStateOf(0) }
+    var totalRawScore by remember(seed, difficulty, useShona) { mutableIntStateOf(0) }
 
     val (targetWord, clue) = pool[roundIndex]
     var shuffledIndices by remember(roundIndex, targetWord) {
@@ -539,11 +629,14 @@ fun ScrambleGameScreen(
                 .padding(horizontal = if (isCompact) 12.dp else 18.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            WordPackToggleRow(useShona = useShona, onToggle = { useShona = it })
+            Spacer(modifier = Modifier.height(10.dp))
+
             GameProgressStrip(
-                leadingLabel = "Round ${roundIndex + 1} of ${pool.size}",
+                leadingLabel = if (useShona) "Shona Round ${roundIndex + 1} of ${pool.size}" else "Round ${roundIndex + 1} of ${pool.size}",
                 progressCurrent = roundIndex + 1,
                 progressTotal = pool.size,
-                accentColor = MaterialTheme.colorScheme.primary
+                accentColor = if (useShona) WordSearchAndHuntBank.categoryAccentFor("shona") else MaterialTheme.colorScheme.primary
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -633,55 +726,85 @@ fun ScrambleGameScreen(
             var dragChain by remember(roundIndex, targetWord) { mutableStateOf<List<Int>>(emptyList()) }
             val lineColor = MaterialTheme.colorScheme.primary
 
+            val scrambleDensity = LocalDensity.current
+            val scrambleSlopPx = with(scrambleDensity) { 10.dp.toPx() }
+            val scramblePadPx = with(scrambleDensity) { 6.dp.toPx() }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .pointerInput(shuffledIndices, targetWord) {
-                        detectDragGestures(
-                            onDragStart = { start ->
-                                val hit = tileBounds.entries.firstOrNull { it.value.contains(start) }?.key
-                                    ?: return@detectDragGestures
-                                if (hit !in pickedIndices) {
-                                    pickedIndices = pickedIndices + hit
-                                    dragChain = listOf(hit)
-                                    dragPoint = start
-                                    statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
-                                    bannerTone = GameBannerTone.ACTIVE
-                                    SoundFeedback.tap(view)
+                    .pointerInput(shuffledIndices, targetWord, scrambleSlopPx, scramblePadPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startHit = tileBounds.entries.firstOrNull {
+                                it.key !in pickedIndices && it.value.inflate(scramblePadPx).contains(down.position)
+                            }?.key ?: return@awaitEachGesture
+
+                            down.consume()
+                            val startPos = down.position
+                            var dragStarted = false
+                            val pointerId = down.id
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
                                 }
-                            },
-                            onDrag = { change, _ ->
-                                if (dragChain.isEmpty()) return@detectDragGestures
                                 change.consume()
-                                dragPoint = change.position
-                                val hit = tileBounds.entries.firstOrNull { it.value.contains(change.position) }?.key
-                                    ?: return@detectDragGestures
-                                if (hit !in pickedIndices) {
-                                    pickedIndices = pickedIndices + hit
-                                    dragChain = dragChain + hit
-                                    statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
-                                    bannerTone = GameBannerTone.ACTIVE
-                                    SoundFeedback.tap(view)
-                                } else if (dragChain.size >= 2 && hit == dragChain[dragChain.size - 2]) {
-                                    val last = dragChain.last()
-                                    dragChain = dragChain.dropLast(1)
-                                    pickedIndices = pickedIndices - last
-                                    SoundFeedback.tap(view)
+                                val pos = change.position
+                                if (!dragStarted) {
+                                    val moved = hypot(pos.x - startPos.x, pos.y - startPos.y) >= scrambleSlopPx
+                                    val overOther = tileBounds.entries.firstOrNull {
+                                        it.key != startHit && it.key !in pickedIndices && it.value.inflate(scramblePadPx).contains(pos)
+                                    }?.key != null
+                                    if (moved || overOther) {
+                                        dragStarted = true
+                                        pickedIndices = pickedIndices + startHit
+                                        dragChain = listOf(startHit)
+                                        statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                        bannerTone = GameBannerTone.ACTIVE
+                                        SoundFeedback.tap(view)
+                                    }
                                 }
-                            },
-                            onDragEnd = {
-                                dragPoint = null
+                                if (dragStarted) {
+                                    dragPoint = pos
+                                    val hit = tileBounds.entries.firstOrNull {
+                                        it.value.inflate(scramblePadPx).contains(pos)
+                                    }?.key
+                                    if (hit != null) {
+                                        if (hit !in pickedIndices) {
+                                            pickedIndices = pickedIndices + hit
+                                            dragChain = dragChain + hit
+                                            statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                            bannerTone = GameBannerTone.ACTIVE
+                                            SoundFeedback.tap(view)
+                                        } else if (dragChain.size >= 2 && hit == dragChain[dragChain.size - 2]) {
+                                            val last = dragChain.last()
+                                            dragChain = dragChain.dropLast(1)
+                                            pickedIndices = pickedIndices - last
+                                            statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                            SoundFeedback.tap(view)
+                                        }
+                                    }
+                                }
+                            }
+
+                            dragPoint = null
+                            if (dragStarted) {
                                 dragChain = emptyList()
                                 if (pickedIndices.size == targetWord.length) {
                                     checkAnswer()
                                 }
-                            },
-                            onDragCancel = {
-                                dragPoint = null
-                                dragChain = emptyList()
+                            } else {
+                                SoundFeedback.tap(view)
+                                pickedIndices = pickedIndices + startHit
+                                statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
+                                bannerTone = GameBannerTone.ACTIVE
                             }
-                        )
+                        }
                     }
             ) {
                 @OptIn(ExperimentalLayoutApi::class)
@@ -715,12 +838,7 @@ fun ScrambleGameScreen(
                                 if (inDrag) lineColor else if (used) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
                             ),
                             enabled = !used,
-                            onClick = {
-                                SoundFeedback.tap(view)
-                                pickedIndices = pickedIndices + origIdx
-                                statusText = pickedIndices.joinToString(" ") { targetWord[it].toString() }
-                                bannerTone = GameBannerTone.ACTIVE
-                            },
+                            onClick = null,
                             modifier = Modifier
                                 .size(letterTileSize)
                                 .scale(scale)

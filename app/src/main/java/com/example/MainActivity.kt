@@ -146,8 +146,11 @@ private fun WordVerseAppRoot() {
                         val app = checkNotNull(this[APPLICATION_KEY])
                         val prefs = AppPreferences(app)
                         val cloudRepo = if (!uid.isNullOrBlank()) {
-                            val dbId = app.getString(R.string.firestore_database_id)
-                            CloudGameRepository(FirebaseFirestore.getInstance(dbId), Firebase.auth)
+                            val fbAuth = getFirebaseAuthOrNull()
+                            if (fbAuth != null) {
+                                val dbId = app.getString(R.string.firestore_database_id)
+                                CloudGameRepository(FirebaseFirestore.getInstance(dbId), fbAuth)
+                            } else null
                         } else null
                         WordVerseViewModel(
                             repository = WordVerseRepository(app, cloudRepo, prefs),

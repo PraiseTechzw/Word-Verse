@@ -273,7 +273,7 @@ fun HangmanMissingGameScreen(
                                 border = if (!used) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
                                 enabled = !used,
                                 onClick = { pickLetter(ch) },
-                                modifier = Modifier.weight(1f).height(46.dp)
+                                modifier = Modifier.weight(1f).height(48.dp)
                             ) {
                                 Text(
                                     text = ch.toString(),
@@ -536,7 +536,7 @@ fun MiniCrosswordGameScreen(
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 onClick = { setCellChar(ch) },
-                                modifier = Modifier.weight(1f).height(46.dp)
+                                modifier = Modifier.weight(1f).height(48.dp)
                             ) {
                                 Text(
                                     ch.toString(),
@@ -554,7 +554,7 @@ fun MiniCrosswordGameScreen(
                                 lipColor = MaterialTheme.colorScheme.outlineVariant,
                                 shape = RoundedCornerShape(8.dp),
                                 onClick = { setCellChar(' ') },
-                                modifier = Modifier.weight(1.5f).height(46.dp)
+                                modifier = Modifier.weight(1.5f).height(48.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Clear cell", modifier = Modifier.size(18.dp))
                             }

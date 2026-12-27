@@ -277,9 +277,16 @@ fun ActiveGameHostScreen(
     val showHintButton = game.mechanic != GameMechanic.AI_MASTER && helpfulHintsOn
 
     Scaffold(
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            GameSceneBackdrop(
+                category = game.category,
+                mechanic = game.mechanic,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             Column(modifier = Modifier.fillMaxSize()) {
                 GameHeaderBar(
                     game = game,
@@ -504,6 +511,7 @@ fun ActiveGameHostScreen(
                         TextButton(onClick = { showExitConfirm = false }) { Text("Keep Playing") }
                     }
                 )
+            }
             }
         }
     }

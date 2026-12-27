@@ -124,6 +124,7 @@ fun FloatingScoreBurst(
     label: String,
     burstKey: Int,
     color: Color = EmeraldTertiary,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     modifier: Modifier = Modifier
 ) {
     val offsetY = remember { Animatable(0f) }
@@ -137,16 +138,29 @@ fun FloatingScoreBurst(
         alpha.animateTo(0f, tween(460))
     }
     if (alpha.value > 0.01f && label.isNotEmpty()) {
-        Text(
-            text = label,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Black,
-            fontSize = 18.sp,
-            color = color,
+        Row(
             modifier = modifier
                 .offset(y = offsetY.value.dp)
-                .alpha(alpha.value)
-        )
+                .alpha(alpha.value),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (leadingIcon != null) {
+                androidx.compose.material3.Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = label,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = 18.sp,
+                color = color
+            )
+        }
     }
 }
 
@@ -160,6 +174,8 @@ fun GameProgressStrip(
     progressTotal: Int,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     trailingBadge: String? = null,
+    trailingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    trailingColor: Color = accentColor,
     modifier: Modifier = Modifier
 ) {
     val targetFraction = (progressCurrent.toFloat() / progressTotal.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -186,16 +202,29 @@ fun GameProgressStrip(
             if (trailingBadge != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = accentColor.copy(alpha = 0.14f)
+                    color = trailingColor.copy(alpha = 0.14f)
                 ) {
-                    Text(
-                        text = trailingBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentColor,
+                    Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        maxLines = 1
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (trailingIcon != null) {
+                            androidx.compose.material3.Icon(
+                                imageVector = trailingIcon,
+                                contentDescription = null,
+                                tint = trailingColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = trailingBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = trailingColor,
+                            maxLines = 1
+                        )
+                    }
                 }
             } else {
                 Text(

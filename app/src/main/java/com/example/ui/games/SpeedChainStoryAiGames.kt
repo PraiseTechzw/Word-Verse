@@ -88,7 +88,9 @@ fun FastTypeGameScreen(
                 progressCurrent = idx,
                 progressTotal = words.size,
                 accentColor = MaterialTheme.colorScheme.primary,
-                trailingBadge = if (streak >= 2) "⚡ ${streak}× Streak" else "Speed Mode"
+                trailingBadge = if (streak >= 2) "${streak}× Streak" else "Speed Mode",
+                trailingIcon = Icons.Rounded.Bolt,
+                trailingColor = if (streak >= 2) MarigoldSecondary else MaterialTheme.colorScheme.primary
             )
 
             if (showRival) {

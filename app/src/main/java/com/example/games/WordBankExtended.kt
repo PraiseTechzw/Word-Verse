@@ -131,6 +131,12 @@ object WordBankExtended {
             ConnectionGroup("MATH TERMS", listOf("PRIME", "ANGLE", "RATIO", "GRAPH"), 1),
             ConnectionGroup("COFFEE ORDERS", listOf("LATTE", "MOCHA", "ESPRESSO", "BREW"), 2),
             ConnectionGroup("NIGHT SKY", listOf("LUNAR", "STAR", "ORBIT", "ECLIPSE"), 3)
+        ),
+        listOf(
+            ConnectionGroup("SHONA ANIMALS (MHUKA)", listOf("SHUMBA", "NZOU", "NGWENA", "MBIZI"), 0),
+            ConnectionGroup("SHONA FAMILY (MHURI)", listOf("BABA", "AMAI", "SEKURU", "AMBUYA"), 1),
+            ConnectionGroup("SHONA FOOD (ZVOKUDYA)", listOf("SADZA", "CHIBAGE", "MUKAKA", "MURIWO"), 2),
+            ConnectionGroup("SHONA NATURE (NYIKA)", listOf("GOMO", "MVURA", "ZUVA", "MWEDZI"), 3)
         )
     )
 
