@@ -595,7 +595,7 @@ fun AnimatedAchievementTileCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (unlocked) tier.accentSoft else CreamWarmPill,
+                        color = if (unlocked) tier.accentSoft else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(0.8.dp, if (unlocked) tier.accent.copy(alpha = 0.5f) else Color.Transparent)
                     ) {
                         Text(
@@ -653,7 +653,7 @@ fun AnimatedAchievementTileCard(
                             .size(66.dp)
                             .graphicsLayer { alpha = if (unlocked) 1f else 0.55f },
                         shape = RoundedCornerShape(20.dp),
-                        color = if (unlocked) tier.accentSoft else CreamWarmPill,
+                        color = if (unlocked) tier.accentSoft else MaterialTheme.colorScheme.surfaceVariant,
                         shadowElevation = if (unlocked) 6.dp else 1.dp,
                         border = BorderStroke(2.dp, Color.White)
                     ) {
@@ -1007,7 +1007,7 @@ fun AchievementDetailDialog(
                                 .fillMaxWidth()
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(CreamWarmPill)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1029,7 +1029,7 @@ fun AchievementDetailDialog(
                         onClick = onDismiss,
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (unlocked) CobaltPrimary else tier.accent
+                            containerColor = if (unlocked) MaterialTheme.colorScheme.primary else tier.accent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1091,7 +1091,7 @@ fun AchievementsTrophyHallDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = CreamCanvas
+            color = MaterialTheme.colorScheme.background
         ) {
             Column(
                 modifier = Modifier
@@ -1111,17 +1111,17 @@ fun AchievementsTrophyHallDialog(
                             text = "Achievements",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = InkOnLight
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = "${player.unlockedBadges.size} of ${GameCatalog.badges.size} honors earned",
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Surface(
                         shape = CircleShape,
-                        color = CreamWarmPill,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(1.dp, GoldTrimSoft)
                     ) {
                         IconButton(
@@ -1131,7 +1131,7 @@ fun AchievementsTrophyHallDialog(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Close Trophy Hall",
-                                tint = InkOnLight
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -1155,11 +1155,11 @@ fun AchievementsTrophyHallDialog(
                             items(AchievementGroup.entries) { group ->
                                 val selected = activeGroup == group
                                 val bg by animateColorAsState(
-                                    targetValue = if (selected) CobaltPrimary else Color.White,
+                                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                     label = "achFilterBg"
                                 )
                                 val fg by animateColorAsState(
-                                    targetValue = if (selected) Color.White else CobaltPrimaryDark,
+                                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.primary,
                                     label = "achFilterFg"
                                 )
                                 val count = when (group) {
@@ -1175,7 +1175,7 @@ fun AchievementsTrophyHallDialog(
                                         .testTag("ach_filter_${group.name.lowercase()}"),
                                     shape = RoundedCornerShape(50),
                                     color = bg,
-                                    border = BorderStroke(1.5.dp, if (selected) CobaltPrimary else CobaltPrimary.copy(alpha = 0.5f))
+                                    border = BorderStroke(1.5.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,

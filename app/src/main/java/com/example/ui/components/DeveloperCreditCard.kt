@@ -67,7 +67,7 @@ fun DeveloperContactCard(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(listOf(CobaltPrimary, AccentViolet))
+                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, AccentViolet))
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -93,7 +93,7 @@ fun DeveloperContactCard(
                         Icon(
                             imageVector = Icons.Rounded.Verified,
                             contentDescription = "Verified developer",
-                            tint = CobaltPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                     }

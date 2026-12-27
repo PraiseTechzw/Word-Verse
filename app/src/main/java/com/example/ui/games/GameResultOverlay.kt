@@ -152,8 +152,8 @@ fun GameHeaderBar(
                         scaleY = scoreScale
                     },
                     shape = RoundedCornerShape(14.dp),
-                    color = CobaltContainer,
-                    border = BorderStroke(1.dp, CobaltPrimary.copy(alpha = 0.2f))
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -171,7 +171,7 @@ fun GameHeaderBar(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Black,
                             fontSize = 13.sp,
-                            color = CobaltPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1
                         )
                     }
@@ -247,7 +247,7 @@ fun GameHeaderBar(
                         if (hintTokenCount != null) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (hintTokenCount > 0) CobaltPrimary else MarigoldSecondary,
+                                color = if (hintTokenCount > 0) MaterialTheme.colorScheme.primary else MarigoldSecondary,
                                 border = BorderStroke(1.dp, Color.White),
                                 modifier = Modifier.padding(top = 2.dp, end = 2.dp)
                             ) {
@@ -524,7 +524,7 @@ fun GameResultCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         shape = CircleShape,
-                        color = CobaltPrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         border = BorderStroke(1.2.dp, MarigoldBright)
                     ) {
                         Row(
@@ -588,7 +588,7 @@ fun GameResultCard(
                         label = "XP",
                         value = earnedXp,
                         icon = Icons.Rounded.Bolt,
-                        circleColor = CobaltPrimary,
+                        circleColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                         delayMs = 340
                     )
@@ -671,7 +671,7 @@ fun GameResultCard(
                                     .testTag("next_stage_button"),
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (tierPromoted) nextTier.accent else CobaltPrimary,
+                                    containerColor = if (tierPromoted) nextTier.accent else MaterialTheme.colorScheme.primary,
                                     contentColor = Color.White
                                 )
                             ) {
@@ -708,7 +708,7 @@ fun GameResultCard(
                                     .heightIn(min = 52.dp)
                                     .testTag("play_again_button"),
                                 shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = CobaltPrimary)
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                             ) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -745,7 +745,7 @@ fun GameResultCard(
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("next_game_button")
                     ) {
-                        Text("Next Game", color = CobaltPrimary, fontWeight = FontWeight.Bold, maxLines = 1, fontSize = 13.sp)
+                        Text("Next Game", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1, fontSize = 13.sp)
                     }
                 }
             }

@@ -531,8 +531,8 @@ fun XpLevelBar(
                         .fillMaxWidth()
                         .height(10.dp)
                         .clip(RoundedCornerShape(5.dp)),
-                    color = CobaltPrimary,
-                    trackColor = CreamWarmPill
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
                 Text(
                     text = "$into/${GamificationCatalog.XP_PER_LEVEL} XP",

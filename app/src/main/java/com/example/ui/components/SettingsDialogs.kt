@@ -110,7 +110,7 @@ fun UpdatesHubDialog(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(26.dp),
-                            color = CobaltPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             border = BorderStroke(1.6.dp, GoldTrim),
                             shadowElevation = 4.dp
                         ) {
@@ -118,7 +118,7 @@ fun UpdatesHubDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(
-                                        Brush.linearGradient(listOf(CobaltPrimary, AccentViolet))
+                                        Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, AccentViolet))
                                     )
                                     .padding(18.dp)
                             ) {
@@ -208,7 +208,7 @@ fun UpdatesHubDialog(
                                             shape = RoundedCornerShape(50),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = Color.White,
-                                                contentColor = CobaltPrimary
+                                                contentColor = MaterialTheme.colorScheme.primary
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -219,7 +219,7 @@ fun UpdatesHubDialog(
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(16.dp),
                                                     strokeWidth = 2.dp,
-                                                    color = CobaltPrimary
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
                                             } else {
                                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -291,11 +291,11 @@ fun UpdatesHubDialog(
                                                 .clickable { onSelectChannel(ch) }
                                                 .testTag("update_channel_${ch.name.lowercase()}"),
                                             shape = RoundedCornerShape(14.dp),
-                                            color = if (selected) CobaltContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                            border = BorderStroke(1.3.dp, if (selected) CobaltPrimary else Color.Transparent)
+                                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                            border = BorderStroke(1.3.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
-                                                Text(ch.label, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleSmall, color = if (selected) CobaltPrimary else MaterialTheme.colorScheme.onSurface)
+                                                Text(ch.label, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleSmall, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                                 Text(ch.tagline, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
@@ -407,7 +407,7 @@ fun UpdatesHubDialog(
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.ExtraBold,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = CobaltPrimary
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
@@ -431,7 +431,7 @@ fun UpdatesHubDialog(
                                 }
                                 entry.highlights.forEach { bullet ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("•", color = CobaltPrimary, fontWeight = FontWeight.Bold)
+                                        Text("•", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                         Text(
                                             text = bullet,
                                             style = MaterialTheme.typography.bodySmall,
@@ -729,7 +729,7 @@ fun TermsAndLicensesDialog(onDismiss: () -> Unit) {
         title = "Terms & Licenses",
         subtitle = "WordVerse v${BuildConfig.VERSION_NAME}",
         icon = Icons.Rounded.Gavel,
-        accent = CobaltPrimary,
+        accent = MaterialTheme.colorScheme.primary,
         sections = listOf(
             "Fair Play & Enjoyment" to "WordVerse is designed for fun, learning, and friendly competition. Please avoid modifying scores, automating inputs, or tampering with device clocks to manipulate global leaderboards.",
             "Virtual Coins & Boosters" to "Coins, Smart Hints, Time Boosts, Streak Freezes, and 3D Stickers are virtual in-game items earned by playing and have no real-world monetary value.",

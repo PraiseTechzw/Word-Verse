@@ -127,7 +127,7 @@ fun TileSkinPreviewDialog(
                                 Icon(
                                     imageVector = Icons.Rounded.TouchApp,
                                     contentDescription = null,
-                                    tint = if (skin.darkFace) Color(0xFF93C5FD) else CobaltPrimary,
+                                    tint = if (skin.darkFace) Color(0xFF93C5FD) else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(

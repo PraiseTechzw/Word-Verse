@@ -169,12 +169,12 @@ fun HangmanMissingGameScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = CobaltContainer) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                             Text(
                                 text = if (isMissingVowels) "FILL VOWELS" else "CLUE",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = CobaltPrimary,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -386,15 +386,15 @@ fun MiniCrosswordGameScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = CobaltContainer,
-                border = BorderStroke(1.dp, CobaltPrimary.copy(alpha = 0.25f))
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(shape = CircleShape, color = CobaltPrimary, modifier = Modifier.size(24.dp)) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 "${selectedCell.first + 1}",
@@ -408,7 +408,7 @@ fun MiniCrosswordGameScreen(
                         text = puzzle.acrossClues[selectedCell.first].second,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = CobaltPrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -432,7 +432,7 @@ fun MiniCrosswordGameScreen(
                             horizontalArrangement = Arrangement.spacedBy(cellGap),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isActiveRow) CobaltContainer.copy(alpha = 0.45f) else Color.Transparent)
+                                .background(if (isActiveRow) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else Color.Transparent)
                                 .padding(horizontal = 2.dp, vertical = 2.dp)
                         ) {
                             for (c in 0 until size) {
@@ -453,7 +453,7 @@ fun MiniCrosswordGameScreen(
                                     color = bg,
                                     border = BorderStroke(
                                         width = if (isSel) 2.dp else if (valChar != ' ' && correct) 1.5.dp else 1.dp,
-                                        color = if (isSel) CobaltPrimaryDark else if (valChar != ' ' && correct) EmeraldTertiary else MaterialTheme.colorScheme.outlineVariant
+                                        color = if (isSel) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.22f) else if (valChar != ' ' && correct) EmeraldTertiary else MaterialTheme.colorScheme.outlineVariant
                                     )
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize()) {
@@ -491,7 +491,7 @@ fun MiniCrosswordGameScreen(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("ACROSS CLUES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = CobaltPrimary)
+                        Text("ACROSS CLUES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                         TextButton(
                             onClick = { setCellChar(puzzle.grid[selectedCell.first][selectedCell.second]) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -507,7 +507,7 @@ fun MiniCrosswordGameScreen(
                             "$num. $text",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            color = if (active) CobaltPrimary else MaterialTheme.colorScheme.onSurface
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -618,20 +618,20 @@ fun CipherDecodeGameScreen(
         ) {
             Surface(
                 shape = CircleShape,
-                color = CobaltContainer,
-                border = BorderStroke(1.2.dp, CobaltPrimary.copy(alpha = 0.25f))
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = CobaltPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Text(
                         "CAESAR SHIFT: -${item.shift} LETTERS",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = CobaltPrimary
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -658,8 +658,8 @@ fun CipherDecodeGameScreen(
                     ) {
                         encoded.forEach { ch ->
                             TactileKeySurface(
-                                containerColor = CobaltContainer,
-                                lipColor = CobaltPrimary,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                lipColor = MaterialTheme.colorScheme.primary,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.size(if (isCompact) 34.dp else 38.dp)
                             ) {
@@ -668,7 +668,7 @@ fun CipherDecodeGameScreen(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Black,
                                     fontSize = 16.sp,
-                                    color = CobaltPrimary
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -706,7 +706,7 @@ fun CipherDecodeGameScreen(
                         ) {
                             Text(encCh.toString(), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Black, fontSize = 13.sp, color = if (highlight) OnMarigoldContainer else MaterialTheme.colorScheme.onSurface)
                             Text("↓", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(plainCh.toString(), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = CobaltPrimary)
+                            Text(plainCh.toString(), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

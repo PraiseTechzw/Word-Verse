@@ -143,7 +143,7 @@ fun DailyLuckyWheelDialog(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(
                             shape = CircleShape,
-                            color = CreamWarmPill,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
                             border = BorderStroke(1.dp, GoldTrimSoft)
                         ) {
                             Row(
@@ -424,7 +424,7 @@ fun StickerAlbumDialog(
                 .widthIn(max = 460.dp)
                 .heightIn(max = 650.dp),
             shape = RoundedCornerShape(30.dp),
-            color = CreamCanvas,
+            color = MaterialTheme.colorScheme.background,
             shadowElevation = 14.dp,
             border = BorderStroke(1.5.dp, GoldTrimSoft)
         ) {
@@ -435,15 +435,15 @@ fun StickerAlbumDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Sticker Album", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = InkOnLight)
+                        Text("Sticker Album", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
                         Text(
                             text = "$unlockedCount/${GamificationCatalog.stickers.size} collected • Drag to tilt in 3D!",
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close sticker album", tint = InkOnLight)
+                        Icon(Icons.Rounded.Close, contentDescription = "Close sticker album", tint = MaterialTheme.colorScheme.onBackground)
                     }
                 }
 

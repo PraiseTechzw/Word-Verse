@@ -87,7 +87,7 @@ fun FastTypeGameScreen(
                 leadingLabel = "Word ${idx + 1} of ${words.size}",
                 progressCurrent = idx,
                 progressTotal = words.size,
-                accentColor = CobaltPrimary,
+                accentColor = MaterialTheme.colorScheme.primary,
                 trailingBadge = if (streak >= 2) "⚡ ${streak}× Streak" else "Speed Mode"
             )
 
@@ -100,7 +100,7 @@ fun FastTypeGameScreen(
                     border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("LIVE ARENA RACE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = CobaltPrimary)
+                        Text("LIVE ARENA RACE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(shape = CircleShape, color = EmeraldContainer, modifier = Modifier.size(26.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -154,20 +154,20 @@ fun FastTypeGameScreen(
                                 val typed = input.getOrNull(pos)
                                 val bg by animateColorAsState(
                                     when {
-                                        typed == null && pos == input.length -> CobaltContainer
+                                        typed == null && pos == input.length -> MaterialTheme.colorScheme.primaryContainer
                                         typed == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
                                         typed == ch -> EmeraldTertiary
                                         else -> CoralError
                                     },
                                     label = "ftCharBg"
                                 )
-                                val fg = if (typed != null) Color.White else if (pos == input.length) CobaltPrimary else MaterialTheme.colorScheme.onSurface
+                                val fg = if (typed != null) Color.White else if (pos == input.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 TactileKeySurface(
                                     containerColor = bg,
                                     lipColor = when {
                                         typed == ch -> Color(0xFF047857)
                                         typed != null -> Color(0xFFBE123C)
-                                        pos == input.length -> CobaltPrimary
+                                        pos == input.length -> MaterialTheme.colorScheme.primary
                                         else -> MaterialTheme.colorScheme.outlineVariant
                                     },
                                     shape = RoundedCornerShape(10.dp),
@@ -295,7 +295,7 @@ fun WordChainLadderScreen(
                                     "${idx + 1}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isActive) CobaltPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.width(16.dp)
                                 )
                                 w.forEachIndexed { cIdx, ch ->
@@ -303,7 +303,7 @@ fun WordChainLadderScreen(
                                     val bg = when {
                                         isRevealed -> EmeraldContainer
                                         isActive && changed -> MarigoldContainer
-                                        isActive -> CobaltContainer
+                                        isActive -> MaterialTheme.colorScheme.primaryContainer
                                         else -> MaterialTheme.colorScheme.surfaceVariant
                                     }
                                     TactileKeySurface(
@@ -412,7 +412,7 @@ fun WordChainLadderScreen(
                     leadingLabel = "Word Chain Progress",
                     progressCurrent = chain.size,
                     progressTotal = 6,
-                    accentColor = CobaltPrimary
+                    accentColor = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 FlowRow(
@@ -424,8 +424,9 @@ fun WordChainLadderScreen(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.2.dp, CobaltPrimary.copy(alpha = 0.25f))
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                         ) {
+                            val themePrimary = MaterialTheme.colorScheme.primary
                             Text(
                                 text = buildAnnotatedString {
                                     if (cIdx > 0 && w.isNotEmpty()) {
@@ -435,7 +436,7 @@ fun WordChainLadderScreen(
                                         append(w.dropLast(1))
                                     }
                                     if (w.length > 1) {
-                                        withStyle(SpanStyle(color = CobaltPrimary, fontWeight = FontWeight.Black)) { append(w.last()) }
+                                        withStyle(SpanStyle(color = themePrimary, fontWeight = FontWeight.Black)) { append(w.last()) }
                                     }
                                 },
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -450,12 +451,12 @@ fun WordChainLadderScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = CobaltContainer),
-                    border = BorderStroke(1.5.dp, CobaltPrimary.copy(alpha = 0.3f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                 ) {
                     Column(modifier = Modifier.padding(20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("START NEXT WORD WITH", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = CobaltPrimary)
-                        Text(requiredStart.toString(), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Black, fontSize = 48.sp, color = OnCobaltContainer)
+                        Text("START NEXT WORD WITH", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                        Text(requiredStart.toString(), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Black, fontSize = 48.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -526,7 +527,7 @@ fun SentenceStoryGameScreen(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (used) EmeraldContainer else MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(1.2.dp, if (used) EmeraldTertiary else CobaltPrimary.copy(alpha = 0.2f))
+                            border = BorderStroke(1.2.dp, if (used) EmeraldTertiary else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -539,7 +540,7 @@ fun SentenceStoryGameScreen(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp,
-                                    color = if (used) EmeraldTertiary else CobaltPrimary
+                                    color = if (used) EmeraldTertiary else MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -636,7 +637,7 @@ fun SentenceStoryGameScreen(
                     leadingLabel = "Sentence Progress",
                     progressCurrent = chosen.size,
                     progressTotal = targetTokens.size,
-                    accentColor = CobaltPrimary
+                    accentColor = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 AnimatedGameStatusBanner(text = statusText, tone = bannerTone, pulseKey = bannerKey)
@@ -654,8 +655,8 @@ fun SentenceStoryGameScreen(
                     ) {
                         chosen.forEachIndexed { pos, tokIdx ->
                             TactileKeySurface(
-                                containerColor = CobaltContainer,
-                                lipColor = CobaltPrimary,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                lipColor = MaterialTheme.colorScheme.primary,
                                 shape = RoundedCornerShape(10.dp),
                                 onClick = {
                                     SoundFeedback.tap(view)
@@ -667,7 +668,7 @@ fun SentenceStoryGameScreen(
                                     targetTokens[tokIdx],
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = CobaltPrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
                             }
@@ -869,12 +870,12 @@ fun AiWordMasterScreen(
                         Text(if (isSignedIn) "Live Gemini Arena" else "Practice Arena", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Surface(shape = CircleShape, color = CobaltContainer) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                     Text(
                         "Round $roundsPlayed",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = CobaltPrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }

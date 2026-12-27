@@ -583,7 +583,7 @@ fun MatchPairsGameScreen(
                                 },
                                 lipColor = when {
                                     done -> pairColor
-                                    selected -> CobaltPrimaryDark
+                                    selected -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.22f)
                                     else -> MaterialTheme.colorScheme.outlineVariant
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -629,7 +629,7 @@ fun MatchPairsGameScreen(
                                 },
                                 lipColor = when {
                                     done -> pairColor
-                                    selected -> CobaltPrimaryDark
+                                    selected -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.22f)
                                     else -> MaterialTheme.colorScheme.outlineVariant
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -741,8 +741,8 @@ fun WordConnectionsGameScreen(
         groups.filter { it.colorIndex !in solvedGroups }.flatMap { it.words }.shuffled(Random(seed + 11 + shuffleSeed))
     }
 
-    val groupColors = listOf(MarigoldContainer, EmeraldContainer, CobaltContainer, AccentVioletContainer)
-    val groupTextColors = listOf(OnMarigoldContainer, OnEmeraldContainer, OnCobaltContainer, AccentViolet)
+    val groupColors = listOf(MarigoldContainer, EmeraldContainer, MaterialTheme.colorScheme.primaryContainer, AccentVioletContainer)
+    val groupTextColors = listOf(OnMarigoldContainer, OnEmeraldContainer, MaterialTheme.colorScheme.onPrimaryContainer, AccentViolet)
 
     Column(
         modifier = Modifier
@@ -811,7 +811,7 @@ fun WordConnectionsGameScreen(
                             )
                             TactileKeySurface(
                                 containerColor = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                lipColor = if (isSel) CobaltPrimaryDark else MaterialTheme.colorScheme.outlineVariant,
+                                lipColor = if (isSel) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.22f) else MaterialTheme.colorScheme.outlineVariant,
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                 onClick = {

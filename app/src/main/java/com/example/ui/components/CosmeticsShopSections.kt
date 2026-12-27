@@ -54,20 +54,20 @@ fun BeveledShopButton(
     isEquipped: Boolean = false,
     isOwned: Boolean = false,
     enabled: Boolean = true,
-    accentColor: Color = CobaltPrimary,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     testTag: String
 ) {
     val faceColor = when {
         isEquipped -> EmeraldTertiary
-        isOwned -> CobaltPrimary
+        isOwned -> MaterialTheme.colorScheme.primary
         enabled -> accentColor
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val lipColor = when {
         isEquipped -> Color(0xFF0A6B4A)
-        isOwned -> Color(0xFF1D418C)
+        isOwned -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.28f)
         enabled -> Color(
             red = (accentColor.red * 0.66f).coerceIn(0f, 1f),
             green = (accentColor.green * 0.66f).coerceIn(0f, 1f),
@@ -230,7 +230,11 @@ fun ShopSpotlightHeroCard(
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFF3E24A8), CobaltPrimary, Color(0xFF2873D4))
+                        listOf(
+                            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color(0xFF1E1B4B), 0.45f),
+                            MaterialTheme.colorScheme.primary,
+                            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.White, 0.18f)
+                        )
                     )
                 )
         ) {
@@ -626,7 +630,7 @@ fun ThemeShopCard(
                     },
                     bgColor = when {
                         active -> EmeraldTertiary
-                        owned -> CobaltPrimary
+                        owned -> MaterialTheme.colorScheme.primary
                         else -> theme.primaryLight
                     },
                     modifier = Modifier.align(Alignment.TopStart)
@@ -773,7 +777,7 @@ fun TileSkinShopCard(
                     },
                     bgColor = when {
                         active -> EmeraldTertiary
-                        owned -> CobaltPrimary
+                        owned -> MaterialTheme.colorScheme.primary
                         skin.shimmer -> AccentViolet
                         else -> Color.Black.copy(alpha = 0.35f)
                     },
@@ -921,7 +925,7 @@ fun AppIconShopCard(
                     },
                     bgColor = when {
                         active -> EmeraldTertiary
-                        owned -> CobaltPrimary
+                        owned -> MaterialTheme.colorScheme.primary
                         else -> icon.frameColor
                     },
                     modifier = Modifier
@@ -1055,7 +1059,7 @@ fun AvatarShopCard(
                     },
                     bgColor = when {
                         active -> EmeraldTertiary
-                        owned -> CobaltPrimary
+                        owned -> MaterialTheme.colorScheme.primary
                         avatar.costCoins >= 280 -> AccentViolet
                         else -> avatar.ringColor
                     },
@@ -1124,7 +1128,7 @@ fun ShopStickerGridCard(
     val rarityColor = when (sticker.rarity.uppercase()) {
         "LEGENDARY" -> MarigoldSecondary
         "EPIC" -> AccentViolet
-        "RARE" -> CobaltPrimary
+        "RARE" -> MaterialTheme.colorScheme.primary
         else -> EmeraldTertiary
     }
 

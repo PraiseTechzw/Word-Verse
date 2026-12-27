@@ -230,7 +230,7 @@ fun TournamentLobbyDialog(
                             icon = Icons.Rounded.Bolt,
                             label = "XP",
                             value = "+${event.rewardXp}",
-                            accent = CobaltPrimary,
+                            accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                     }

@@ -272,7 +272,7 @@ fun WordleGameScreen(
                         if (idx == 2) {
                             TactileKeySurface(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                lipColor = CobaltPrimaryDark,
+                                lipColor = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.22f),
                                 shape = RoundedCornerShape(10.dp),
                                 onClick = { submitGuess() },
                                 modifier = Modifier
@@ -605,7 +605,7 @@ fun ScrambleGameScreen(
                     )
                     TactileKeySurface(
                         containerColor = if (ch.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        lipColor = if (ch.isNotEmpty()) CobaltPrimaryDark else MaterialTheme.colorScheme.outlineVariant,
+                        lipColor = if (ch.isNotEmpty()) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.22f) else MaterialTheme.colorScheme.outlineVariant,
                         shape = RoundedCornerShape(10.dp),
                         border = if (ch.isEmpty()) BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)) else null,
                         enabled = pickedIdx != null,

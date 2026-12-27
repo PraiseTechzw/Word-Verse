@@ -58,7 +58,8 @@ fun CategoryMasteryCard(
     darkMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val rows = remember(progressMap, stageProgressMap) {
+    val themePrimary = MaterialTheme.colorScheme.primary
+    val rows = remember(progressMap, stageProgressMap, themePrimary) {
         GameCategory.entries.mapIndexed { idx, cat ->
             val catGames = GameCatalog.byCategory(cat)
             val cleared = catGames.sumOf { g ->
@@ -72,7 +73,7 @@ fun CategoryMasteryCard(
                 }
             }
             val accent = when (idx % 6) {
-                0 -> CobaltPrimary
+                0 -> themePrimary
                 1 -> EmeraldTertiary
                 2 -> MarigoldSecondary
                 3 -> AccentViolet

@@ -318,8 +318,8 @@ fun DailyChallengeDialog(
                                 icon = Icons.Rounded.EmojiEvents,
                                 value = "+120",
                                 label = "Arena Pts",
-                                tint = CobaltPrimary,
-                                bg = CobaltContainer,
+                                tint = MaterialTheme.colorScheme.primary,
+                                bg = MaterialTheme.colorScheme.primaryContainer,
                                 claimed = completedToday,
                                 modifier = Modifier.weight(1f)
                             )
