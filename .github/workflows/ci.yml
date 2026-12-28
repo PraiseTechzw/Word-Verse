@@ -73,7 +73,7 @@ jobs:
         run: ./gradlew :app:assembleDebug --stacktrace
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: WordVerse-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -81,7 +81,7 @@ jobs:
 
       - name: Upload unit test reports (on failure)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-reports
           path: app/build/test-results/

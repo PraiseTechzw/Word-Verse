@@ -192,7 +192,7 @@ jobs:
         run: rm -f "${{ github.workspace }}/my-upload-key.jks"
 
       - name: Upload workflow build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: WordVerse-${{ steps.meta.outputs.tag }}-binaries
           path: |
